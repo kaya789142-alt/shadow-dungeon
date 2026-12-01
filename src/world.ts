@@ -1,3 +1,6 @@
+import { paintSteelContact } from './remaster-combat'
+import { LandscapeLight } from './remaster-light'
+import { isRemastered, remasterAtlases, remasterGround, remasterProps, riverCrossing, riverEdge } from './remaster-terrain'
 import { attackDuration, castRelease, flightToContact, meleeContact } from './animation'
 import { daylight, guardedDamage, trapState } from './epic'
 import Phaser from 'phaser'
@@ -57,6 +60,7 @@ export class World extends Phaser.Scene {
  private display?:DisplayResolution
  private portraits!:PortraitSprites
  private heading=1
+ private landscapeLight!:LandscapeLight
  private weatherInk!:Phaser.GameObjects.Graphics
  private nextStep=0
  private skippedTargets=new WeakMap<Monster,number>()
@@ -102,12 +106,13 @@ export class World extends Phaser.Scene {
    this.scene.pause()
    return
   }
-  this.assetCount=artKeys.length+4+motionKeys.length+sampleActors.length+sampleGround.length+performanceAtlases.length
+  this.assetCount=artKeys.length+4+motionKeys.length+sampleActors.length+sampleGround.length+performanceAtlases.length+remasterAtlases.length+remasterGround.length+remasterProps.length
   this.viewportNode=document.querySelector<HTMLElement>('#game')!
   this.viewportNode.dataset.art=String(this.assetCount)
   this.graphics=this.add.graphics()
   this.battleEffects=this.add.graphics().setDepth(3)
   this.weatherInk=this.add.graphics().setDepth(2)
+  this.landscapeLight=new LandscapeLight(this)
   this.portraits=new PortraitSprites(this)
   this.worldText=new WorldText(document.querySelector<HTMLElement>('#world-text')!)
   this.cameras.main.setBounds(0,0,WIDTH,HEIGHT).setRoundPixels(true)
@@ -140,6 +145,17 @@ export class World extends Phaser.Scene {
   let map=this.mapCache.get(zone)
   if(!map){map=drawWorld(this,zone);this.mapCache.set(zone,map)}
   return map
+ }
+ private nearbyLanding(point:Point){
+  if(!isRemastered(this.hero.zone))return undefined
+  for(const radius of [12,24,40,64,92,128]){
+   for(let bearing=0;bearing<16;bearing++){
+    const angle=bearing*Math.PI/8
+    const x=point.x+Math.cos(angle)*radius,y=point.y+Math.sin(angle)*radius
+    if(this.passable(x,y))return {x,y}
+   }
+  }
+  return undefined
  }
  private mapNeighbors(){
   const {zone,x,y}=this.hero
@@ -201,7 +217,7 @@ export class World extends Phaser.Scene {
   this.obstacles=this.ensureMap(zone).obstacles
   const point=position??(safeZone(zone)?spawn:entry)
   this.hero.x=point.x;this.hero.y=point.y
-  if(!this.passable(this.hero.x,this.hero.y,true))Object.assign(this.hero,safeZone(zone)?spawn:entry)
+  if(!this.passable(this.hero.x,this.hero.y,true))Object.assign(this.hero,this.nearbyLanding(point)??(safeZone(zone)?spawn:entry))
   this.syncMaps()
   this.destination=undefined;this.target=undefined;this.interaction=undefined;this.interactionPoint=undefined
   this.bursts=[];this.clickMarker=undefined;this.steerSide=1;this.route=[];this.routeGoal=undefined
@@ -272,6 +288,7 @@ export class World extends Phaser.Scene {
  private passable(x:number,y:number,allowRoad=false){
   const edge=allowRoad?edgeAt(x,y,28):undefined
   const corridor=edge!==undefined&&regionNeighbor(this.hero.zone,edge)!==undefined&&x>-70&&x<WIDTH+70&&y>-70&&y<HEIGHT+70
+  if(this.hero.zone===1&&riverEdge(x,y)<-8&&!riverCrossing(x,y))return false
   return (inside(x,y)||corridor)&&this.obstacles.every(o=>Math.hypot(o.x-x,o.y-y)>o.r+6)
  }
  private walk(entity:Point,dx:number,dy:number){
@@ -790,6 +807,7 @@ export class World extends Phaser.Scene {
   this.prefetch()
   this.renderWorld()
   this.renderWeather()
+  this.landscapeLight.draw(this.hero.zone,this.previewFrames,this.atmosphere.sun,this.hero,this.hero.preferences.effects,!!this.display?.reduced)
  }
  navigateQuest(){
   const point=this.questPoint
@@ -952,8 +970,9 @@ export class World extends Phaser.Scene {
   if(hero.preferences.effects)this.ambient()
   this.portraits.begin()
   for(const {x,y,sprite} of this.mapCache.get(zone)?.foreground??[]){
-   const covered=hero.y<y&&hero.y>y-sprite.displayHeight*.64&&Math.abs(hero.x-x)<sprite.displayWidth*.38
-   sprite.setAlpha(covered?.62:1)
+   const covered=hero.y<y&&hero.y>y-sprite.displayHeight*.82&&Math.abs(hero.x-x)<sprite.displayWidth*.39
+   const goal=covered?(isRemastered(zone)?.37:.62):1
+   if(Math.abs(sprite.alpha-goal)>.015)sprite.setAlpha(sprite.alpha+(goal-sprite.alpha)*.27)
   }
   const visible=(p:Point)=>{
    const camera=this.cameras.main, dx=p.x-(camera.scrollX+camera.width/2),dy=p.y-(camera.scrollY+camera.height/2)
@@ -981,7 +1000,7 @@ export class World extends Phaser.Scene {
     if(this.target===mob)g.lineStyle(2,0xf0a572,.9).strokeEllipse(mob.x,mob.y+2,d.boss?62:36,13)
     const pose:Pose=mob.hp<=0?'dead':mob.hurt>this.clock?'hurt':mob.tell?'cast':mob.windup!==undefined?'attack':mob.angry?'walk':'idle'
     const facing=this.direction(hero.x-mob.x,hero.y-mob.y)
-    const art=creatureArt(d.name,d.zone,d.boss), height=d.boss?122:art==='slime'?46:art==='spider'?61:74
+    const art=creatureArt(d.name,d.zone,d.boss), height=d.boss?122:(art==='slime'||art==='remaster-growth')?46:art==='spider'?61:74
     if(mob.windup!==undefined){
      g.lineStyle(2,0xffc784,.75).strokeEllipse(mob.x,mob.y+1,33,13)
      g.fillStyle(0xffbc71,.7).fillTriangle(mob.x-4,mob.y-height-14,mob.x+4,mob.y-height-14,mob.x,mob.y-height-7)
@@ -1059,6 +1078,10 @@ export class World extends Phaser.Scene {
     for(let band=3;band>=1;band--)this.battleEffects.fillStyle(effect.color,(1-t)*.032).fillEllipse(effect.x,effect.y-13,size+band*13,size*.47+band*8)
    }
    this.battleEffects.lineStyle(2,effect.color,(1-t)*.78).strokeEllipse(effect.x,effect.y-7,size*1.3,size*.78)
+   if(effect.style==='slash'&&isRemastered(zone)){
+    paintSteelContact(this.battleEffects,effect,t,!!this.display?.reduced||hero.preferences.detail==='balanced')
+    continue
+   }
    if(effect.style==='slash'){
     const facing=effect.source&&effect.x<effect.source.x?-1:1
     const arc=(width:number,radius:number,color:number,alpha:number)=>this.battleEffects.lineStyle(width,color,alpha*(1-t)).beginPath()

@@ -1,5 +1,6 @@
 import Phaser from 'phaser'
 import { landNeighbor, onRoad, onVerticalRoad, regionNeighbor, roadX, roadY, regionWidth, regionHeight } from './overworld'
+import { drawRemasteredLandscape, isRemastered } from './remaster-terrain'
 import { safeZone, zones } from './data'
 
 import { cobble, groundPatches, roofMaterial } from './terrain-material'
@@ -109,6 +110,7 @@ function gate(g:Phaser.GameObjects.Graphics,x:number,y:number,c:number){
  oval(g,c,x,y,58,17,.24);g.lineStyle(1,c,.75).strokeEllipse(x,y,56,16)
 }
 export function drawWorld(scene:Phaser.Scene,zone:number){
+ if(isRemastered(zone))return drawRemasteredLandscape(scene,zone,rng(zone*73+521))
  const g=scene.add.graphics(), r=rng(540+zone*127), [, ,ground,dark,accent]=zones[zone], obstacles:Obstacle[]=[]
  const propsArt:{name:string;x:number;y:number;height:number;width?:number;mirror?:boolean;foreground?:boolean}[]=[]
  const cottages=['cottage-blue','cottage-green','cottage-red','cottage-blue','cottage-red']

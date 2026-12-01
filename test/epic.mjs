@@ -33,7 +33,7 @@ try{
  assert.match(await page.locator('#top-zone').textContent(),/白晝／晴朗/)
  await capture('village')
  await page.keyboard.press('3')
- await page.waitForFunction(()=>document.querySelector('#game').dataset.pose==='epic-knight:cast-release')
+ await page.waitForFunction(()=>document.querySelector('#game').dataset.pose?.startsWith('remaster-cast:'))
  await capture('cast')
  await button('裝備').tap()
  assert.match(await page.getByRole('heading',{name:'套裝效果'}).locator('..').textContent(),/5 件.*防禦 \+4.*魔攻 \+5/)

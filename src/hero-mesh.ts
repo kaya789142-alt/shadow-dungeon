@@ -34,7 +34,7 @@ export class HeroMesh{
   if(!this.texture)this.texture=this.scene.textures.createCanvas('hero-joint-mesh',size,size)??undefined
   const texture=this.texture
   if(!texture)return
-  const beat=motionAge(age)
+  const beat=motionAge(age,pose)
   const stamp=[frame.texture.key,frame.name,flip,job,pose,direction,beat,duration].join(':')
   if(this.stamp===stamp)return texture
   this.stamp=stamp

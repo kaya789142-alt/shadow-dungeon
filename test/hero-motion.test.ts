@@ -13,7 +13,7 @@ test('five rigs articulate both feet and keep unmoving outer edges stable',()=>{
 })
 
 test('action poses drive local joints and finish in their authored rest state',()=>{
- const poses:HeroPose[]=['attack','cast','block','evade','hurt','dead','revive','pickup','drink']
+ const poses:HeroPose[]=['attack','combo','heavy','cast','block','evade','hurt','dead','revive','pickup','drink']
  for(const pose of poses){
   const settled=heroRig(2,pose,1,.6,.6)
   const motion=heroRig(2,pose,1,.21,.6)

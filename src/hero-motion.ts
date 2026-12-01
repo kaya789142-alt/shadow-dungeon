@@ -1,10 +1,12 @@
 import type { Pose } from './art'
 
-export type HeroPose=Pose|'block'|'evade'|'pickup'|'drink'|'revive'
+export type HeroPose=Pose|'combo'|'heavy'|'block'|'evade'|'pickup'|'drink'|'revive'
 type Joint=[number,number]
 type Key=[number,...number[]]
 const curves:Partial<Record<HeroPose,Key[]>>={
  attack:[[0,0,0,0,0],[.22,-.16,.15,-.84,.36],[.46,.78,-.45,1,-.55],[.74,.27,.32,.46,-.1],[1,0,0,0,0]],
+ combo:[[0,.12,-.04,.24,0],[.24,-.32,.22,.4,-.71],[.46,.85,-.35,-.75,.95],[.72,.4,.18,-.45,.33],[1,0,0,0,0]],
+ heavy:[[0,0,0,0,0],[.14,-.48,.36,-1.3,-.61],[.26,.96,-.47,1.55,-.85],[.62,.54,.28,.57,.14],[1,0,0,0,0]],
  cast:[[0,0,0,0,0],[.20,-.23,.15,-.4,-.82],[.48,.38,-.25,.8,-.76],[.76,.10,-.16,.53,-.42],[1,0,0,0,0]],
  hurt:[[0,0,0,0,0],[.23,-.86,.1,-.31,.6],[.58,-.32,.46,-.12,.43],[1,0,0,0,0]],
  block:[[0,0,0,0,0],[.22,-.31,.39,-.3,-1],[.52,-.27,.31,-.22,-.93],[1,0,0,0,0]],
@@ -22,7 +24,10 @@ const styles=[
  {steps:6.2,stride:.86,reach:.95,weight:1.16}
 ]
 const smooth=(t:number)=>t*t*(3-2*t)
-export const motionAge=(age:number)=>Math.floor(age*30)/30
+export const motionAge=(age:number,pose:HeroPose)=>{
+ const cadence=pose==='idle'?12:30
+ return Math.floor(age*cadence)/cadence
+}
 
 export function heroRig(job:number,pose:HeroPose,direction:number,age:number,duration:number){
  const style=styles[job]??styles[0]

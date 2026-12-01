@@ -86,7 +86,7 @@ export class PortraitSprites {
  equipment(worn:Record<number,Gear>,pose:HeroPose,direction:number,job:number){
   const body=this.images.get('hero')
   if(!body||pose==='dead')return []
-  const motion=pose==='attack'?'strike':pose==='walk'||pose==='run'?'walk':'idle'
+  const motion=pose==='attack'||pose==='heavy'||pose==='combo'?'strike':pose==='walk'||pose==='run'?'walk':'idle'
   const angle=body.rotation, sine=Math.sin(angle),cosine=Math.cos(angle),mirror=body.flipX?-1:1
   const slots:number[]=[]
   for(const part of photographedKit(worn,motion,direction)){
@@ -129,7 +129,8 @@ export class PortraitSprites {
    pose==='attack'&&elapsed>.045?'strike':pose==='cast'?'channel':pose==='hurt'?'recoil':pose==='dead'?'fall':'__BASE'):'__BASE'
   const response=name==='knight'&&!rear&&(pose==='cast'||pose==='dead'||pose==='hurt')
   const directional=name==='knight'&&!response&&pose!=='cast'&&pose!=='dead'
-  const action=attackFrame(elapsed)
+  const swinging=pose==='attack'||pose==='combo'||pose==='heavy'
+  const action=attackFrame(pose==='heavy'?elapsed+.04:elapsed)
   const stridePhase=Math.floor(time*(pose==='run'?11:7))%2
   let stage=override
   let nativeFacing=directional
@@ -142,8 +143,8 @@ export class PortraitSprites {
     stage={atlas:name,frame:locomotionFrame(direction)}
     nativeFacing=true
    }
-   if(pose==='attack'||pose==='cast'){
-    if(direction===1||direction===3)stage={atlas:name,frame:attackFrame(pose==='cast'?elapsed+.04:elapsed)}
+   if(swinging||pose==='cast'){
+    if(direction===1||direction===3)stage={atlas:name,frame:pose==='cast'?attackFrame(elapsed+.04):action}
     else if(key==='hero'){
      stage={atlas:name,frame:locomotionFrame(direction)}
      nativeFacing=true
@@ -157,13 +158,13 @@ export class PortraitSprites {
    if(effect)stage={atlas,frame:effect}
   }
   const knightSet=name==='knight'?(pose==='run'?stridePhase?'run':'sprint':
-   pose==='attack'&&action!=='contact'?'guard':pose==='cast'?(elapsed<.10?'guard':'cast'):
+   swinging&&action!=='contact'?'guard':pose==='cast'?(elapsed<.10?'guard':'cast'):
    pose==='hurt'?(elapsed<.13?'hurt':'guard'):pose==='dead'?(elapsed<.13?'hurt':'fall'):undefined):undefined
   if(knightSet)nativeFacing=true
   const growth=name==='remaster-growth'
   const growthFrame=pose==='dead'?'fall':pose==='attack'?impact?'strike':'windup':walking?(stridePhase?'stride':'pass'):pose==='hurt'?'windup':'idle'
   const texture=growth?name:knightSet?'remaster-'+knightSet:stage?'stage-'+stage.atlas:response?'epic-knight':directional?directionalTexture:frame!=='__BASE'?'motion-'+name:rear?name+'-back':name
-  const beat=walking?(stridePhase?'stride':'pass'):pose==='attack'&&action==='contact'?'attack':'idle'
+  const beat=walking?(stridePhase?'stride':'pass'):swinging&&action==='contact'?'attack':'idle'
   const responseFrame=pose==='cast'?elapsed<.10?'cast-gather':'cast-release':
    pose==='hurt'?elapsed<.11?'hurt-recoil':'hurt-brace':elapsed<.18?'death-kneel':'death-rest'
   const spriteFrame=growth?growthFrame:knightSet?String(direction):stage?.frame??(response?responseFrame:directional?beat+'-'+direction:frame)

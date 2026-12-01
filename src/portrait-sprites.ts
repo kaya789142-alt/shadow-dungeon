@@ -144,7 +144,7 @@ export class PortraitSprites {
     nativeFacing=true
    }
    if(swinging||pose==='cast'){
-    if(direction===1||direction===3)stage={atlas:name,frame:pose==='cast'?attackFrame(elapsed+.04):action}
+    if(direction<=4)stage={atlas:name,frame:pose==='cast'?attackFrame(elapsed+.04):action}
     else if(key==='hero'){
      stage={atlas:name,frame:locomotionFrame(direction)}
      nativeFacing=true

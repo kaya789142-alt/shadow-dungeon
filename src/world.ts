@@ -1,3 +1,5 @@
+import { LandscapeLight } from './remaster-light'
+import { isRemastered, remasterAtlases, remasterGround, remasterProps, riverCrossing, riverEdge } from './remaster-terrain'
 import { attackDuration, castRelease, flightToContact, meleeContact } from './animation'
 import { daylight, guardedDamage, trapState } from './epic'
 import Phaser from 'phaser'
@@ -57,6 +59,7 @@ export class World extends Phaser.Scene {
  private display?:DisplayResolution
  private portraits!:PortraitSprites
  private heading=1
+ private landscapeLight!:LandscapeLight
  private weatherInk!:Phaser.GameObjects.Graphics
  private nextStep=0
  private skippedTargets=new WeakMap<Monster,number>()
@@ -102,12 +105,13 @@ export class World extends Phaser.Scene {
    this.scene.pause()
    return
   }
-  this.assetCount=artKeys.length+4+motionKeys.length+sampleActors.length+sampleGround.length+performanceAtlases.length
+  this.assetCount=artKeys.length+4+motionKeys.length+sampleActors.length+sampleGround.length+performanceAtlases.length+remasterAtlases.length+remasterGround.length+remasterProps.length
   this.viewportNode=document.querySelector<HTMLElement>('#game')!
   this.viewportNode.dataset.art=String(this.assetCount)
   this.graphics=this.add.graphics()
   this.battleEffects=this.add.graphics().setDepth(3)
   this.weatherInk=this.add.graphics().setDepth(2)
+  this.landscapeLight=new LandscapeLight(this)
   this.portraits=new PortraitSprites(this)
   this.worldText=new WorldText(document.querySelector<HTMLElement>('#world-text')!)
   this.cameras.main.setBounds(0,0,WIDTH,HEIGHT).setRoundPixels(true)
@@ -272,6 +276,7 @@ export class World extends Phaser.Scene {
  private passable(x:number,y:number,allowRoad=false){
   const edge=allowRoad?edgeAt(x,y,28):undefined
   const corridor=edge!==undefined&&regionNeighbor(this.hero.zone,edge)!==undefined&&x>-70&&x<WIDTH+70&&y>-70&&y<HEIGHT+70
+  if(this.hero.zone===1&&riverEdge(x,y)<-8&&!riverCrossing(x,y))return false
   return (inside(x,y)||corridor)&&this.obstacles.every(o=>Math.hypot(o.x-x,o.y-y)>o.r+6)
  }
  private walk(entity:Point,dx:number,dy:number){
@@ -790,6 +795,7 @@ export class World extends Phaser.Scene {
   this.prefetch()
   this.renderWorld()
   this.renderWeather()
+  this.landscapeLight.draw(this.hero.zone,this.previewFrames,this.atmosphere.sun,this.hero,this.hero.preferences.effects,!!this.display?.reduced)
  }
  navigateQuest(){
   const point=this.questPoint
@@ -952,8 +958,9 @@ export class World extends Phaser.Scene {
   if(hero.preferences.effects)this.ambient()
   this.portraits.begin()
   for(const {x,y,sprite} of this.mapCache.get(zone)?.foreground??[]){
-   const covered=hero.y<y&&hero.y>y-sprite.displayHeight*.64&&Math.abs(hero.x-x)<sprite.displayWidth*.38
-   sprite.setAlpha(covered?.62:1)
+   const covered=hero.y<y&&hero.y>y-sprite.displayHeight*.82&&Math.abs(hero.x-x)<sprite.displayWidth*.39
+   const goal=covered?(isRemastered(zone)?.37:.62):1
+   if(Math.abs(sprite.alpha-goal)>.015)sprite.setAlpha(sprite.alpha+(goal-sprite.alpha)*.27)
   }
   const visible=(p:Point)=>{
    const camera=this.cameras.main, dx=p.x-(camera.scrollX+camera.width/2),dy=p.y-(camera.scrollY+camera.height/2)

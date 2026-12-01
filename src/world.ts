@@ -1,6 +1,7 @@
 import { paintSteelContact } from './remaster-combat'
 import { LandscapeLight } from './remaster-light'
 import { isRemastered, remasterAtlases, remasterGround, remasterProps, riverCrossing, riverEdge } from './remaster-terrain'
+import type { HeroPose } from './hero-motion'
 import { attackDuration, castRelease, flightToContact, meleeContact } from './animation'
 import { daylight, guardedDamage, trapState } from './epic'
 import Phaser from 'phaser'
@@ -83,7 +84,7 @@ export class World extends Phaser.Scene {
  private running=false
  private bursts:Burst[]=[]
  private keys?:Record<string,Phaser.Input.Keyboard.Key>
- private pose:Pose='idle'
+ private pose:HeroPose='idle'
  private poseUntil=0
  private facing=1
  private moving=false
@@ -397,7 +398,7 @@ export class World extends Phaser.Scene {
  }
  revive(){
   this.dead=false;this.auto=false;this.pose='idle';this.hiddenUntil=0;this.shieldUntil=0;this.morph=undefined;this.pet=undefined
-  this.enter(0,spawn,true);this.restore();this.callbacks.refresh()
+  this.enter(0,spawn,true);this.setPose('revive',.66);this.restore();this.callbacks.refresh()
  }
  lock(mob:Monster){
   this.failedChase=0
@@ -587,7 +588,10 @@ export class World extends Phaser.Scene {
   const parts=[result.gold?result.gold+' 金幣':'',result.material?'道具':'',result.gear?'裝備':''].filter(Boolean)
   this.callbacks.message('拾取 '+parts.join('、'),result.gear&&result.gear.grade>=2?'gold':'')
   sound('loot')
-  if(!auto)this.callbacks.refresh()
+  if(!auto){
+   if(!this.actionEvent)this.setPose('pickup',.43)
+   this.callbacks.refresh()
+  }
   return true
  }
  private openChest(){
@@ -613,6 +617,7 @@ export class World extends Phaser.Scene {
   if(!this.hero.items[kind]){this.callbacks.message('藥水不足','warn');return}
   if(this.hero[key]>=stats[key]&&!safeZone(this.hero.zone))return
   this.hero.items[kind]--;this.hero[key]=Math.min(stats[key],this.hero[key]+stats[key]*.46)
+  if(!this.actionEvent)this.setPose('drink',.57)
   record(this.hero,'potion');sound('heal');this.burst(this.hero,kind==='red'?0xeb7282:0x7ba9e6,45);this.callbacks.refresh()
  }
  transform(id?:number){
@@ -631,20 +636,20 @@ export class World extends Phaser.Scene {
  private float(p:Point,text:string,color:string,critical=false){
   if(this.hero.preferences.damageText)this.worldText.damage(p,text,color,critical,this.previewFrames)
  }
- private setPose(pose:Pose,duration=.29){this.pose=pose;this.poseStarted=this.clock;this.poseUntil=this.clock+duration}
+ private setPose(pose:HeroPose,duration=.29){this.pose=pose;this.poseStarted=this.clock;this.poseUntil=this.clock+duration}
  private hurt(mob:Monster,multiplier=1){
   if(this.dead||this.hiddenUntil>this.clock)return
   this.lastCombat=this.clock
   const stats=attributes(this.hero)
-  if(Math.random()<stats.evade){this.float(this.hero,'閃避','#c7dade');return}
+  if(Math.random()<stats.evade){if(!this.actionEvent)this.setPose('evade',.34);this.float(this.hero,'閃避','#c7dade');return}
   const level=mob.definition.level
   const shield=this.shieldUntil>this.clock?this.shield:0
   const {blocked,damage}=guardedDamage(((8+level*3.1)*multiplier-stats.defense)*(1-shield)*(this.pet?.id===2?.82:1),this.hero.worn[1],Math.random())
   if(blocked){this.burst(this.hero,0xffdf93,37);sound('forge')}
   this.hero.hp=Math.max(0,this.hero.hp-damage)
-  this.float(this.hero,blocked?'格擋 '+damage:String(damage),blocked?'#ffe5a6':'#ff9d94');if(!this.actionEvent)this.setPose('hurt')
+  this.float(this.hero,blocked?'格擋 '+damage:String(damage),blocked?'#ffe5a6':'#ff9d94');if(!this.actionEvent)this.setPose(blocked?'block':'hurt')
   if(this.hero.hp===0){
-   this.dead=true;this.actionEvent=undefined;this.setPose('dead');this.auto=false;this.hero.gold=Math.floor(this.hero.gold*.94);sound('death');this.callbacks.death()
+   this.dead=true;this.actionEvent=undefined;this.setPose('dead',.60);this.auto=false;this.hero.gold=Math.floor(this.hero.gold*.94);sound('death');this.callbacks.death()
   }
  }
  private hazard(mob:Monster, p:Point){
@@ -1034,13 +1039,13 @@ export class World extends Phaser.Scene {
    g.lineStyle(1,0xe6bd85,.76).strokeEllipse(hero.x,hero.y+2,42,14)
    g.fillStyle(0xe7ad6d,.15).fillEllipse(hero.x,hero.y+2,41,13)
    const mix=this.morph?morphs[this.morph.id]:undefined
-   const pose:Pose=this.dead?'dead':this.poseUntil>this.clock?this.pose:this.moving?(this.running?'run':'walk'):'idle'
+   const pose:HeroPose=this.dead?'dead':this.poseUntil>this.clock?this.pose:this.moving?(this.running?'run':'walk'):'idle'
    const name=mix?['guard','guard','wolf','wraith','guard','dragon'][this.morph!.id]:heroArt(hero.job)
    if(hero.preferences.shadows)g.fillStyle(0x120e16,.49).fillEllipse(hero.x,hero.y+1,43,13)
-   this.portraits.draw('hero',name,hero.x,hero.y,91,pose,this.previewFrames,this.heading,this.dead?undefined:this.clock-this.poseStarted)
-   const kit=hero.job===0&&!mix?this.portraits.equipment(hero.worn,pose,this.heading).join(','):''
+   this.portraits.draw('hero',name,hero.x,hero.y,91,pose,this.previewFrames,this.heading,this.dead||this.poseUntil<=this.clock?undefined:this.clock-this.poseStarted,undefined,false,this.poseUntil-this.poseStarted)
+   const kit=mix?'':this.portraits.equipment(hero.worn,pose,this.heading,hero.job).join(',')
    if(this.viewportNode.dataset.kit!==kit)this.viewportNode.dataset.kit=kit
-   if(hero.job!==0&&hero.worn[1]&&!mix)this.portraits.armor(pose,this.heading)
+   if(this.viewportNode.dataset.motion!==pose)this.viewportNode.dataset.motion=pose
    if(this.viewportNode.dataset.pose!==this.portraits.heroFrame)this.viewportNode.dataset.pose=this.portraits.heroFrame
    if(this.viewportNode.dataset.facing!==String(this.heading))this.viewportNode.dataset.facing=String(this.heading)
    const weapon=hero.worn[0], armor=hero.worn[3]

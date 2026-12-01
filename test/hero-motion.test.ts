@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
-import {heroRig,type HeroPose} from '../src/hero-motion.ts'
+import {advanceGait, footContact, heroRig, strideFrame, swingMountProgress, type HeroPose} from '../src/hero-motion.ts'
 
 test('five rigs articulate both feet and keep unmoving outer edges stable',()=>{
  for(let job=0;job<5;job++)for(let direction=0;direction<8;direction++){
@@ -20,4 +20,18 @@ test('action poses drive local joints and finish in their authored rest state',(
   for(const joint of [[.29,.55],[.5,.2],[.71,.53]] as const)assert.deepEqual(settled(...joint),[...joint])
   assert.notDeepEqual(motion(.29,.55),settled(.29,.55),pose)
  }
+})
+
+test('steps are distance-driven and equipment reaches its attack target at contact',()=>{
+ for(let job=0;job<5;job++){
+  const walk=advanceGait(0,32,job,false)
+  const run=advanceGait(0,32,job,true)
+  assert.ok(walk>run)
+  assert.equal(advanceGait(run,0,job,true),run)
+  assert.equal(footContact(0,walk),strideFrame(walk)===1)
+ }
+ assert.equal(swingMountProgress('attack',.14),1)
+ assert.equal(swingMountProgress('heavy',.10),1)
+ assert.equal(swingMountProgress('heavy',0),0)
+ assert.equal(swingMountProgress('heavy',.40),0)
 })

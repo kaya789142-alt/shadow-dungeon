@@ -1,7 +1,7 @@
 import { paintSteelContact } from './remaster-combat'
 import { LandscapeLight } from './remaster-light'
 import { isRemastered, remasterAtlases, remasterGround, remasterProps, riverCrossing, riverEdge } from './remaster-terrain'
-import type { HeroPose } from './hero-motion'
+import { advanceGait, footContact, type HeroPose } from './hero-motion'
 import { attackDuration, castRelease, flightToContact, meleeContact } from './animation'
 import { daylight, guardedDamage, trapState } from './epic'
 import Phaser from 'phaser'
@@ -63,7 +63,7 @@ export class World extends Phaser.Scene {
  private heading=1
  private landscapeLight!:LandscapeLight
  private weatherInk!:Phaser.GameObjects.Graphics
- private nextStep=0
+ private gait=0
  private skippedTargets=new WeakMap<Monster,number>()
  private failedChase=0
  private trapClaims=[-1,-1]
@@ -214,7 +214,7 @@ export class World extends Phaser.Scene {
   this.lastCombat=-10
   this.actionEvent=undefined
   this.npcActivity.clear()
-  this.nextStep=this.clock
+  this.gait=0
   this.trapClaims=[-1,-1]
   this.obstacles=this.ensureMap(zone).obstacles
   const point=position??(safeZone(zone)?spawn:entry)
@@ -749,6 +749,7 @@ export class World extends Phaser.Scene {
    const dx=this.joystick.x+Number(!!(k?.D.isDown||k?.RIGHT.isDown))-Number(!!(k?.A.isDown||k?.LEFT.isDown))
    const dy=this.joystick.y+Number(!!(k?.S.isDown||k?.DOWN.isDown))-Number(!!(k?.W.isDown||k?.UP.isDown))
    const speed=this.movementSpeed
+   const start={x:hero.x,y:hero.y,zone:hero.zone,heading:this.heading}
    this.moving=false;this.running=false
    if(dx||dy){
     this.journey=undefined
@@ -780,10 +781,11 @@ export class World extends Phaser.Scene {
      else this.moving=this.go(this.destination,speed,dt,this.interactionPoint?47:10)
     }
    }
-   if(this.moving&&this.clock>=this.nextStep){
-    footstep(safeZone(hero.zone)||hero.zone>=4&&hero.zone!==10)
-    this.nextStep=this.clock+(this.running?.25:.37)
-   }
+   if(this.moving&&hero.zone===start.zone){
+    const next=advanceGait(this.gait,Math.hypot(hero.x-start.x,hero.y-start.y),hero.job,this.running)
+    if(footContact(this.gait,next))footstep(safeZone(hero.zone)||hero.zone>=4&&hero.zone!==10)
+    this.gait=next
+   }else if(this.heading!==start.heading&&this.poseUntil<=this.clock)this.setPose('turn',.14)
    if(this.moving&&!hero.stats.move)record(hero,'move')
    if(hero.zone===13||hero.zone===14)traps.forEach((trap,i)=>{
     const {cycle,active}=trapState(this.clock,i)
@@ -1047,7 +1049,7 @@ export class World extends Phaser.Scene {
    const pose:HeroPose=this.dead?'dead':this.poseUntil>this.clock?this.pose:this.moving?(this.running?'run':'walk'):'idle'
    const name=mix?['guard','guard','wolf','wraith','guard','dragon'][this.morph!.id]:heroArt(hero.job)
    if(hero.preferences.shadows)g.fillStyle(0x120e16,.49).fillEllipse(hero.x,hero.y+1,43,13)
-   this.portraits.draw('hero',name,hero.x,hero.y,91,pose,this.previewFrames,this.heading,this.dead||this.poseUntil<=this.clock?undefined:this.clock-this.poseStarted,undefined,false,this.poseUntil-this.poseStarted)
+   this.portraits.draw('hero',name,hero.x,hero.y,91,pose,this.previewFrames,this.heading,this.dead||this.poseUntil<=this.clock?undefined:this.clock-this.poseStarted,undefined,false,this.poseUntil-this.poseStarted,pose==='walk'||pose==='run'?this.gait:undefined)
    const kit=mix?'':this.portraits.equipment(hero.worn,pose,this.heading,hero.job).join(',')
    if(this.viewportNode.dataset.kit!==kit)this.viewportNode.dataset.kit=kit
    if(this.viewportNode.dataset.motion!==pose)this.viewportNode.dataset.motion=pose

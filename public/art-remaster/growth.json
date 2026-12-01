@@ -1,0 +1,131 @@
+{
+  "frames": {
+    "idle": {
+      "frame": {
+        "x": 4,
+        "y": 4,
+        "w": 370,
+        "h": 292
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 370,
+        "h": 292
+      },
+      "sourceSize": {
+        "w": 370,
+        "h": 292
+      }
+    },
+    "stride": {
+      "frame": {
+        "x": 388,
+        "y": 4,
+        "w": 370,
+        "h": 247
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 370,
+        "h": 247
+      },
+      "sourceSize": {
+        "w": 370,
+        "h": 247
+      }
+    },
+    "pass": {
+      "frame": {
+        "x": 772,
+        "y": 4,
+        "w": 370,
+        "h": 300
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 370,
+        "h": 300
+      },
+      "sourceSize": {
+        "w": 370,
+        "h": 300
+      }
+    },
+    "windup": {
+      "frame": {
+        "x": 4,
+        "y": 356,
+        "w": 370,
+        "h": 245
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 370,
+        "h": 245
+      },
+      "sourceSize": {
+        "w": 370,
+        "h": 245
+      }
+    },
+    "strike": {
+      "frame": {
+        "x": 388,
+        "y": 356,
+        "w": 370,
+        "h": 223
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 370,
+        "h": 223
+      },
+      "sourceSize": {
+        "w": 370,
+        "h": 223
+      }
+    },
+    "fall": {
+      "frame": {
+        "x": 772,
+        "y": 356,
+        "w": 370,
+        "h": 189
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 370,
+        "h": 189
+      },
+      "sourceSize": {
+        "w": 370,
+        "h": 189
+      }
+    }
+  },
+  "meta": {
+    "size": {
+      "w": 1152,
+      "h": 704
+    },
+    "scale": "1"
+  }
+}

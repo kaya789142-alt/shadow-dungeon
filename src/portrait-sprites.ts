@@ -1,4 +1,4 @@
-import { preloadRemaster, remasterAtlases, remasterGround, remasterProps } from './remaster-terrain'
+import { growthFrames, preloadRemaster, remasterAtlases, remasterGround, remasterProps } from './remaster-terrain'
 import { attackFrame, locomotionFrame } from './animation'
 import Phaser from 'phaser'
 import type { Pose } from './art'
@@ -41,7 +41,7 @@ export function creatureArt(name:string,region:number,boss=false){
  if(/火焰惡魔/.test(name))return 'flame-demon'
  if(/蛛/.test(name))return 'spider'
  if(/龍|飛蜥|暮翼/.test(name))return 'dragon'
- if(/史萊姆/.test(name))return 'slime'
+ if(/史萊姆/.test(name))return region===1?'remaster-growth':'slime'
  if(/狼|野獸|幻獸/.test(name))return region===1?'sample-wolf':'wolf'
  if(/幽靈|法師|祭司|死靈|秘法|咒師/.test(name))return 'wraith'
  if(boss)return ['wolf','guard','wraith','guard','spider','dragon','guard','dragon'][region%8]
@@ -67,7 +67,7 @@ export function missingPortraits(scene:Phaser.Scene){
   if(name==='sample-equipment'&&(!scene.textures.exists(name)||Array.from({length:10},(_,slot)=>String(slot)).some(slot=>!scene.textures.get(name).has(slot))))return true
   if(name===directionalTexture&&(!scene.textures.exists(name)||['stride','pass','attack','idle'].some(pose=>Array.from({length:8},(_,i)=>i).some(i=>!scene.textures.get(name).has(pose+'-'+i)))))return true
   if(name==='epic-knight'&&(!scene.textures.exists(name)||knightActions.some(frame=>!scene.textures.get(name).has(frame))))return true
-  if(remasterAtlases.some(atlas=>'remaster-'+atlas===name)&&(!scene.textures.exists(name)||Array.from({length:8},(_,i)=>i).some(i=>!scene.textures.get(name).has(String(i)))))return true
+  if(remasterAtlases.some(atlas=>'remaster-'+atlas===name)&&(!scene.textures.exists(name)||(name==='remaster-growth'?growthFrames:Array.from({length:8},(_,i)=>String(i))).some(frame=>!scene.textures.get(name).has(frame))))return true
   if(name.startsWith('stage-')&&(!scene.textures.exists(name)||frameRequirements(name.slice(6)).some(frame=>!scene.textures.get(name).has(frame))))return true
   const source=scene.textures.exists(name)?scene.textures.get(name).getSourceImage():undefined
   return !(source instanceof HTMLImageElement)||source.naturalWidth<(name==='sample-knight-idle'?150:256)||source.naturalHeight<256||motionKeys.includes(name)&&frames.some(frame=>!scene.textures.get(name).has(frame))
@@ -112,6 +112,7 @@ export class PortraitSprites {
    let image=this.images.get(key)
    if(!image){image=this.scene.add.image(body.x,body.y,'sample-equipment',String(part.slot));this.images.set(key,image)}
    const size=body.displayHeight*part.size*.91
+   image.setOrigin(part.slot===0?.22:.5,part.slot===0?.78:.5)
    image.setPosition(body.x+dx*cosine-dy*sine,body.y+dx*sine+dy*cosine)
     .setVisible(true).setDisplaySize(size,size).setFlipX(directional?direction>=3&&direction<=5:body.flipX)
     .setRotation(angle+Phaser.Math.DegToRad(part.rotate)*mirror)
@@ -158,12 +159,14 @@ export class PortraitSprites {
    pose==='attack'&&action!=='contact'?'guard':pose==='cast'?(elapsed<.10?'guard':'cast'):
    pose==='hurt'?(elapsed<.13?'hurt':'guard'):pose==='dead'?(elapsed<.13?'hurt':'fall'):undefined):undefined
   if(knightSet)nativeFacing=true
-  const texture=knightSet?'remaster-'+knightSet:stage?'stage-'+stage.atlas:response?'epic-knight':directional?directionalTexture:frame!=='__BASE'?'motion-'+name:rear?name+'-back':name
+  const growth=name==='remaster-growth'
+  const growthFrame=pose==='dead'?'fall':pose==='attack'?impact?'strike':'windup':walking?(stridePhase?'stride':'pass'):pose==='hurt'?'windup':'idle'
+  const texture=growth?name:knightSet?'remaster-'+knightSet:stage?'stage-'+stage.atlas:response?'epic-knight':directional?directionalTexture:frame!=='__BASE'?'motion-'+name:rear?name+'-back':name
   const beat=walking?(stridePhase?'stride':'pass'):pose==='attack'&&action==='contact'?'attack':'idle'
   const responseFrame=pose==='cast'?elapsed<.10?'cast-gather':'cast-release':
    pose==='hurt'?elapsed<.11?'hurt-recoil':'hurt-brace':elapsed<.18?'death-kneel':'death-rest'
-  const spriteFrame=knightSet?String(direction):stage?.frame??(response?responseFrame:directional?beat+'-'+direction:frame)
-  const authored=!!knightSet||!!stage||response||(directional?pose!=='hurt':frame!=='__BASE')
+  const spriteFrame=growth?growthFrame:knightSet?String(direction):stage?.frame??(response?responseFrame:directional?beat+'-'+direction:frame)
+  const authored=growth||!!knightSet||!!stage||response||(directional?pose!=='hurt':frame!=='__BASE')
   if(key==='hero')this.heroFrame=texture+':'+spriteFrame
   let image=this.images.get(key)
   if(!image){
@@ -173,7 +176,7 @@ export class PortraitSprites {
   this.drawn.add(key)
   const source=image.frame
   const sourceWidth=source.realWidth,sourceHeight=source.realHeight
-  const renderedHeight=knightSet==='fall'?height*.41:knightSet==='hurt'&&pose==='dead'?height*.78:stage?.frame==='death'?height*.51:response&&pose==='dead'?(spriteFrame==='death-kneel'?58:33):frame==='fall'?35:height
+  const renderedHeight=growth&&pose==='dead'?height*.59:knightSet==='fall'?height*.41:knightSet==='hurt'&&pose==='dead'?height*.78:stage?.frame==='death'?height*.51:response&&pose==='dead'?(spriteFrame==='death-kneel'?58:33):frame==='fall'?35:height
   const width=renderedHeight*sourceWidth/sourceHeight
   const heading=Math.cos(direction*Math.PI/4)
   const facing=heading<-.2?-1:1

@@ -10,7 +10,8 @@ export const sampleRegions=[0,1]
 export const isRemastered=(zone:number)=>sampleRegions.includes(zone)
 export const remasterGround=['moss','trail','stone','water']
 export const remasterProps=['inn','chapel','forge','stall','well','gate','beech','fir','watchpost','rocks','fallen','ferns']
-export const remasterAtlases=['run','sprint','guard','cast','hurt','fall']
+export const growthFrames=['idle','stride','pass','windup','strike','fall']
+export const remasterAtlases=['run','sprint','guard','cast','hurt','fall','growth']
 export function preloadRemaster(scene:Phaser.Scene){
  const base=import.meta.env.BASE_URL+'art-remaster/'
  for(const name of [...remasterGround,...remasterProps])scene.load.image('remaster-'+name,base+name+'.webp')

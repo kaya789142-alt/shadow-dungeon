@@ -1,5 +1,6 @@
+import {rangerArt,rangerAtlases,rangerSets,rangerTexture,showcaseGearSlots} from './showcase'
 import { growthFrames, preloadRemaster, remasterAtlases, remasterGround, remasterProps } from './remaster-terrain'
-import { HeroMesh, meshPadding } from './hero-mesh'
+import { HeroMesh, meshPadding, rangerFrame } from './hero-mesh'
 import { strideFrame, swingMountProgress, type HeroPose } from './hero-motion'
 import { attackFrame, castRelease, locomotionFrame } from './animation'
 import Phaser from 'phaser'
@@ -49,8 +50,11 @@ export function creatureArt(name:string,region:number,boss=false){
  return beasts[[2,1,2,2,3,2,2,2,2,2,1,2,2][region]??2]
 }
 
+const rangerKit=rangerSets.flatMap((_,i)=>showcaseGearSlots.map(slot=>rangerTexture(slot,i*2)!))
 export function preloadPortraits(scene:Phaser.Scene){
  preloadRemaster(scene)
+ for(const name of rangerKit)scene.load.image(name,rangerArt(name))
+ for(const name of rangerAtlases)scene.load.atlas(name,rangerArt(name),rangerArt(name).replace(/\.webp$/,'.json'))
  for(const name of artKeys)scene.load.image(name,path(name))
  for(const name of [...sampleGround,...sampleActors])scene.load.image(name,sampleArt(name))
  scene.load.atlas('sample-equipment',sampleArt('equipment'),sampleAtlas)
@@ -64,7 +68,9 @@ export function preloadPortraits(scene:Phaser.Scene){
  }
 }
 export function missingPortraits(scene:Phaser.Scene){
- return [...artKeys,'knight-motion',...motionKeys,...sampleGround,...sampleActors,'sample-equipment',directionalTexture,'epic-knight',...performanceAtlases.map(name=>'stage-'+name),...[...remasterGround,...remasterProps,...remasterAtlases].map(name=>'remaster-'+name)].filter(name=>{
+ return [...artKeys,...rangerKit,...rangerAtlases,'knight-motion',...motionKeys,...sampleGround,...sampleActors,'sample-equipment',directionalTexture,'epic-knight',...performanceAtlases.map(name=>'stage-'+name),...[...remasterGround,...remasterProps,...remasterAtlases].map(name=>'remaster-'+name)].filter(name=>{
+  if(rangerKit.includes(name))return !scene.textures.exists(name)
+  if(rangerAtlases.some(atlas=>atlas===name))return !scene.textures.exists(name)||Array.from({length:16},(_,i)=>String(i)).some(frame=>!scene.textures.get(name).has(frame))
   if(name==='sample-equipment'&&(!scene.textures.exists(name)||Array.from({length:10},(_,slot)=>String(slot)).some(slot=>!scene.textures.get(name).has(slot))))return true
   if(name===directionalTexture&&(!scene.textures.exists(name)||['stride','pass','attack','idle'].some(pose=>Array.from({length:8},(_,i)=>i).some(i=>!scene.textures.get(name).has(pose+'-'+i)))))return true
   if(name==='epic-knight'&&(!scene.textures.exists(name)||knightActions.some(frame=>!scene.textures.get(name).has(frame))))return true
@@ -93,27 +99,34 @@ export class PortraitSprites {
   const angle=body.rotation, sine=Math.sin(angle),cosine=Math.cos(angle),mirror=body.flipX?-1:1
   const slots:number[]=[]
   for(const part of photographedKit(worn,motion,direction)){
-   if(part.slot===0&&job!==0)continue // The bow, staff and class blades are painted into the class art.
+   if(part.slot===0&&job!==0&&job!==1)continue // The bow, staff and class blades are painted into the class art.
    // Rear detail art retains its original coat. Small parts stay clear of the back silhouette.
    const rear=direction>=5
    if(rear&&[2,3,4,7,8,9].includes(part.slot))continue
+   const ranged=job===1?rangerTexture(part.slot,part.gear.grade):undefined
    const rest=resting.find(item=>item.slot===part.slot)??part
-   const x=Phaser.Math.Linear(rest.x,part.x,blend)
+   const grip=direction===2||direction===6?.53:direction>=3&&direction<=5?.26:.74
+   const x=ranged&&part.slot===0?Phaser.Math.Linear(grip,grip+(grip-.5)*.28,blend):Phaser.Math.Linear(rest.x,part.x,blend)
    const shieldRaise=pose==='block'&&part.slot===1?Math.sin(Math.min(1,this.heroPoseAge/.29)*Math.PI)*.10:0
-   const y=Phaser.Math.Linear(rest.y,part.y,blend)-shieldRaise
-   const [px,py]=this.mesh.map(x,y)
-   const [tx,ty]=this.mesh.map(x,y-.12)
+   const y=ranged&&part.slot===0?Phaser.Math.Linear(.59,.46,blend):Phaser.Math.Linear(rest.y,part.y,blend)-shieldRaise
+   const [px,py]=job===1?[x,y]:this.mesh.map(x,y)
+   const [tx,ty]=job===1?[x,y-.12]:this.mesh.map(x,y-.12)
    const dx=(px-.5)*this.bodySize.width
    const dy=(py-1)*this.bodySize.height
    const turn=Math.atan2((px-tx)*this.bodySize.width,(py-ty)*this.bodySize.height)
    const key='hero-wear-'+part.slot
    let image=this.images.get(key)
    if(!image){image=this.scene.add.image(body.x,body.y,'sample-equipment',String(part.slot));this.images.set(key,image)}
+   const activeTexture=ranged&&this.scene.textures.exists(ranged)?ranged:'sample-equipment'
+   const frame=activeTexture===ranged?undefined:String(part.slot)
+   if(image.texture.key!==activeTexture)image.setTexture(activeTexture,frame)
    const size=this.bodySize.height*part.size*.91
-   image.setOrigin(part.slot===0?.22:.5,part.slot===0?.78:.5)
+   const ratio=activeTexture===ranged?image.frame.realWidth/image.frame.realHeight:1
+   const width=size*Math.min(1,ratio),height=size*Math.min(1,1/ratio)
+   image.setOrigin(part.slot===0&&!ranged?.22:.5,part.slot===0&&!ranged?.78:.5)
    image.setPosition(body.x+dx*cosine-dy*sine,body.y+dx*sine+dy*cosine)
-    .setVisible(true).setDisplaySize(size,size).setFlipX(direction>=3&&direction<=5)
-    .setRotation(angle+Phaser.Math.DegToRad(Phaser.Math.Linear(rest.rotate,part.rotate,blend))*mirror-turn)
+    .setVisible(true).setDisplaySize(width,height).setFlipX(direction>=3&&direction<=5)
+    .setRotation(angle+Phaser.Math.DegToRad(ranged&&part.slot===0?6*(grip-.5)*blend:Phaser.Math.Linear(rest.rotate,part.rotate,blend))*mirror-turn)
     .setDepth(body.depth+(part.rear||rear?-.00016:.0001+part.slot*.000006))
    this.drawn.add(key);slots.push(part.slot)
   }
@@ -170,12 +183,14 @@ export class PortraitSprites {
   if(knightSet)nativeFacing=true
   const growth=name==='remaster-growth'
   const growthFrame=pose==='dead'?'fall':pose==='attack'?impact?'strike':'windup':walking?(stridePhase?'stride':'pass'):pose==='hurt'?'windup':'idle'
-  const texture=growth?name:knightSet?'remaster-'+knightSet:stage?'stage-'+stage.atlas:response?'epic-knight':directional?directionalTexture:frame!=='__BASE'?'motion-'+name:rear?name+'-back':name
+  const ranger=key==='hero'&&name==='archer'?rangerFrame(pose,direction,stridePhase,elapsed):undefined
+  if(ranger)nativeFacing=ranger.native
+  const texture=ranger?.texture??(growth?name:knightSet?'remaster-'+knightSet:stage?'stage-'+stage.atlas:response?'epic-knight':directional?directionalTexture:frame!=='__BASE'?'motion-'+name:rear?name+'-back':name)
   const beat=walking?(stridePhase?'stride':'pass'):swinging&&action==='contact'?'attack':'idle'
   const responseFrame=pose==='cast'?elapsed<castRelease?'cast-gather':'cast-release':
    pose==='hurt'?elapsed<.11?'hurt-recoil':'hurt-brace':elapsed<.18?'death-kneel':'death-rest'
-  const spriteFrame=growth?growthFrame:knightSet?String(direction):stage?.frame??(response?responseFrame:directional?beat+'-'+direction:frame)
-  const authored=growth||!!knightSet||!!stage||response||(directional?pose!=='hurt':frame!=='__BASE')
+  const spriteFrame=ranger?.frame??(growth?growthFrame:knightSet?String(direction):stage?.frame??(response?responseFrame:directional?beat+'-'+direction:frame))
+  const authored=!!ranger||growth||!!knightSet||!!stage||response||(directional?pose!=='hurt':frame!=='__BASE')
   if(key==='hero'){this.heroFrame=texture+':'+spriteFrame;this.heroPoseAge=elapsed}
   let image=this.images.get(key)
   if(!image){
@@ -185,8 +200,8 @@ export class PortraitSprites {
   this.drawn.add(key)
   const source=image.frame
   const sourceWidth=source.realWidth,sourceHeight=source.realHeight
-  const renderedHeight=growth&&pose==='dead'?height*.59:knightSet==='fall'?height*.41:knightSet==='hurt'&&pose==='dead'?height*.78:stage?.frame==='death'?height*.51:response&&pose==='dead'?(spriteFrame==='death-kneel'?58:33):frame==='fall'?35:height
-  const rigged=key==='hero'&&adventurers.includes(name)
+  const renderedHeight=ranger?height:growth&&pose==='dead'?height*.59:knightSet==='fall'?height*.41:knightSet==='hurt'&&pose==='dead'?height*.78:stage?.frame==='death'?height*.51:response&&pose==='dead'?(spriteFrame==='death-kneel'?58:33):frame==='fall'?35:height
+  const rigged=!ranger&&key==='hero'&&adventurers.includes(name)
   const width=renderedHeight*sourceWidth/sourceHeight
   const heading=Math.cos(direction*Math.PI/4)
   const facing=heading<-.2?-1:1
@@ -201,13 +216,16 @@ export class PortraitSprites {
   const narrow=stage?1:direction===2||direction===6?.86:direction===0||direction===4?.94:1
   const depth=1+y/2000
   image.setFrame(spriteFrame).setVisible(true).setDepth(depth).setFlipX(!nativeFacing&&facing<0).setAngle(authored?0:angle)
-   .setPosition(x+(stage||knightSet?0:lunge),y+(stage||knightSet?0:rise)).setDisplaySize(width*narrow,renderedHeight*(stage?1:stretch)+(stage?0:Math.abs(step)*.9))
+   .setPosition(x+(ranger||stage||knightSet?0:lunge),y+(ranger||stage||knightSet?0:rise)).setDisplaySize(width*narrow,renderedHeight*(ranger||stage?1:stretch)+(ranger||stage?0:Math.abs(step)*.9))
    .setAlpha(pose==='dead'?.72:1)
   if(rigged){
    const mesh=this.mesh.update(source,image.flipX,adventurers.indexOf(name),pose,direction,elapsed,actionDuration,gait)
    this.bodySize={width:width*narrow,height:renderedHeight}
    if(mesh)image.setTexture(mesh.key).setOrigin(.5,.5+.5/meshPadding).setPosition(x,y)
     .setDisplaySize(this.bodySize.width*meshPadding,renderedHeight*meshPadding).setAngle(0)
-  }else image.setOrigin(.5,1)
+  }else{
+   image.setOrigin(.5,1)
+   if(ranger)this.bodySize={width:width*narrow,height:renderedHeight}
+  }
  }
 }

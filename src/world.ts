@@ -25,11 +25,11 @@ import { artKeys, creatureArt, heroArt, missingPortraits, motionKeys, performanc
 
 type Monster={definition:typeof allMonsters[number]; x:number;y:number; home:Point; hp:number; max:number; hitAt:number; sleep:number; frozen:number; angry:boolean; hurt:number; impact?:number; windup?:number; tell?:{end:number;x:number;y:number; angle:number; phase:number}}
 const defenseReach=(def:Monster['definition'])=>def.ranged?139:def.boss?76:38
-type Strike='slash'|'arrow'|'spell'|'ring'|'frost'|'flame'|'lightning'|'heal'
+type Strike='slash'|'arrow-impact'|'arrow'|'spell'|'ring'|'frost'|'flame'|'lightning'|'heal'
 const traps=[{x:545,y:531},{x:963,y:554}]
 const riftPoint={x:900,y:535}
 const elementColors=[0xff995f,0x99dfff,0xffd477,0xc785e7,0xffe0a4]
-type Burst={x:number;y:number;end:number;start:number;color:number;radius:number;source?:Point;style:Strike}
+type Burst={x:number;y:number;end:number;start:number;color:number;radius:number;source?:Point;target?:Monster;style:Strike}
 export type WorldCallbacks={message:(text:string,style?:string)=>void; npc:(index:number)=>void; refresh:()=>void; death:()=>void; failed:(reason:string)=>void; ready:()=>void}
 const angle=(a:Point,b:Point)=>Math.atan2(b.y-a.y,b.x-a.x)
 const inside=(x:number,y:number)=>x>24&&x<WIDTH-24&&y>28&&y<HEIGHT-24
@@ -443,9 +443,11 @@ export class World extends Phaser.Scene {
   this.setPose(!projectile&&this.alternateSwing?'combo':'attack',attackDuration(projectile))
   this.scheduleAction(meleeContact,()=>{
    if(mob.hp<=0||dist(this.hero,mob)>job.range+8||!this.line(this.hero,mob))return
-   this.burst(mob,job.color,50,this.hero,style)
+   this.burst(mob,job.color,50,this.hero,style,style==='arrow'?mob:undefined)
    sound(style==='arrow'?'arrow':style==='spell'?'magic':'hit')
-   if(projectile)this.scheduleAction(flightToContact,()=>this.hit(mob,power,magic))
+   if(projectile)this.scheduleAction(flightToContact,()=>{
+    if(this.hit(mob,power,magic)&&style==='arrow')this.burst(mob,0xe5c28b,35,this.hero,'arrow-impact')
+   })
    else this.hit(mob,power,magic)
   })
  }
@@ -510,12 +512,12 @@ export class World extends Phaser.Scene {
   this.callbacks.refresh()
  }
  private hit(mob:Monster,power:number,magic:boolean,spellElement?:number){
-  if(mob.hp<=0)return
+  if(mob.hp<=0)return false
   this.lastCombat=this.clock
   const hero=this.hero, stats=attributes(hero), weapon=hero.worn[0]
   this.hiddenUntil=0;mob.angry=true
   const enemyEvasion=mob.definition.rank==='稀有'?.055:mob.definition.rank==='世界魔王'?.075:.015
-  if(Math.random()>stats.hit-enemyEvasion){this.float(mob,'未命中','#e1d7de');return}
+  if(Math.random()>stats.hit-enemyEvasion){this.float(mob,'未命中','#e1d7de');return false}
   const critical=Math.random()<stats.crit+(hero.job===3?.06:0)
   const element=spellElement??(weapon?.identified?weapon.element:undefined)??(magic?jobElements[hero.job]:undefined)
   const weakness=(mob.definition.zone+mob.definition.id)%5
@@ -532,6 +534,7 @@ export class World extends Phaser.Scene {
    if(heal>=3)this.float(hero,'吸血 +'+Math.ceil(heal),'#a7efb0')
   }
   if(!mob.hp)this.kill(mob)
+  return true
  }
   private kill(mob:Monster){
   const def=mob.definition, hero=this.hero
@@ -635,8 +638,8 @@ export class World extends Phaser.Scene {
   this.callbacks.message('變身為 '+morphs[index][0]+'，持續 120 秒','gold');sound('magic')
   this.burst(this.hero,morphs[index][1],70);this.callbacks.refresh()
  }
- burst(point:Point,color:number,radius:number,source?:Point,style:Strike='ring'){
-  this.bursts.push({x:point.x,y:point.y,color,radius,style,start:this.clock,end:this.clock+.42,source:source?{x:source.x,y:source.y}:undefined})
+ burst(point:Point,color:number,radius:number,source?:Point,style:Strike='ring',target?:Monster){
+  this.bursts.push({x:point.x,y:point.y,color,radius,style,target,start:this.clock,end:this.clock+.42,source:source?{x:source.x,y:source.y}:undefined})
  }
  private float(p:Point,text:string,color:string,critical=false){
   if(this.hero.preferences.damageText)this.worldText.damage(p,text,color,critical,this.previewFrames)
@@ -1089,7 +1092,7 @@ export class World extends Phaser.Scene {
    if(this.hero.preferences.detail!=='balanced'&&!this.display?.reduced){
     for(let band=3;band>=1;band--)this.battleEffects.fillStyle(effect.color,(1-t)*.032).fillEllipse(effect.x,effect.y-13,size+band*13,size*.47+band*8)
    }
-   this.battleEffects.lineStyle(2,effect.color,(1-t)*.78).strokeEllipse(effect.x,effect.y-7,size*1.3,size*.78)
+   if(effect.style!=='arrow')this.battleEffects.lineStyle(2,effect.color,(1-t)*.78).strokeEllipse(effect.x,effect.y-7,size*1.3,size*.78)
    if(effect.style==='slash'&&isRemastered(zone)){
     paintSteelContact(this.battleEffects,effect,t,!!this.display?.reduced||hero.preferences.detail==='balanced')
     continue
@@ -1124,7 +1127,10 @@ export class World extends Phaser.Scene {
    }
    if(effect.source&&t<.63&&['arrow','spell','flame','frost'].includes(effect.style)){
     if(effect.style==='arrow'){
-     const direction=angle(effect.source,effect), x=Phaser.Math.Linear(effect.source.x,effect.x,t/.63),y=Phaser.Math.Linear(effect.source.y,effect.y,t/.63)-20
+     const target=effect.target??effect
+     const phase=t/.63, direction=angle(effect.source,target)
+     const x=Phaser.Math.Linear(effect.source.x,target.x,phase)
+     const y=Phaser.Math.Linear(effect.source.y,target.y,phase)-24-Math.sin(phase*Math.PI)*11
      const dx=Math.cos(direction),dy=Math.sin(direction)
      this.battleEffects.lineStyle(4,0xb3dd9f,.23).lineBetween(x-dx*32,y-dy*32,x,y)
      this.battleEffects.lineStyle(1.5,0xffe5ad,.98).lineBetween(x-dx*18,y-dy*18,x,y)
@@ -1137,6 +1143,7 @@ export class World extends Phaser.Scene {
     this.battleEffects.fillStyle(effect.color,.88).fillCircle(x,y,effect.style==='flame'?5:4)
     this.battleEffects.fillStyle(0xffefcd,.90).fillCircle(x,y,2)
    }
+   if(effect.style==='arrow')continue
    if(effect.style==='frost'&&t>.44){
     for(let shard=0;shard<5;shard++){
      const theta=shard*2.399, x=effect.x+Math.cos(theta)*size*.38,y=effect.y+Math.sin(theta)*size*.20

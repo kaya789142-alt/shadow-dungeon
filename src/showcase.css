@@ -1,1 +1,17 @@
 .title-buttons .showcase-launch{min-height:48px;background:linear-gradient(180deg,#af8953,#68492c);color:#fff4da;border-color:#d6ad72}
+.ranger-doll{isolation:isolate}
+.ranger-doll>img{position:relative;z-index:1}
+.ranger-wear-stack{position:absolute;inset:0;pointer-events:none}
+.ranger-wear-stack .ranger-wear{position:absolute;left:var(--x);top:var(--y);width:var(--span);height:var(--span);max-width:none;object-fit:contain;transform:translate(-50%,-50%) rotate(var(--turn));z-index:var(--layer)}
+#app .ranger-item{display:inline-block;width:36px;height:36px;object-fit:contain;vertical-align:middle;filter:drop-shadow(0 1px 3px #000)}
+.dialog:has(.ranger-doll){background:radial-gradient(ellipse at 50% 20%,#2c3026,#181715 63%);border-color:#ac8955}
+.dialog:has(.ranger-doll) .doll-slot{min-height:44px;border-color:#746040;background:linear-gradient(145deg,#504331,#201d18 58%);box-shadow:inset 0 1px 1px #c99d5c33;color:#f0e2c8}
+.dialog:has(.ranger-doll) .doll-slot[aria-pressed="true"]{border-color:#eed09a;box-shadow:inset 0 0 11px #b7864b45}
+.dialog:has(.ranger-doll) .doll-portrait{background:radial-gradient(ellipse at 48% 40%,#73806955,#14140f 77%)}
+.combat [data-action="attack"]{background:radial-gradient(circle at 40% 35%,#87653e,#2b211c 72%);border-color:#d4ab70;color:#fff2ce}
+
+.showcase-kits{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.showcase-kits button{min-height:44px;font-weight:700;border:1px solid #96754a}
+
+.dock-panel.open .dialog:has(.ranger-doll){width:min(530px,54vw);max-height:68%}
+@media (max-width:700px){.dock-panel.open .dialog:has(.ranger-doll){width:min(510px,91vw);max-height:72%}}

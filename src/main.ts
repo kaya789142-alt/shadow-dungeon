@@ -23,7 +23,7 @@ import { equipmentLayers } from './equipment-appearance'
 import { atlasCell, photographedDoll, sampleArt } from './art-sample'
 import './art-sample.css'
 import './showcase.css'
-import { showcaseGearSlots } from './showcase'
+import { rangerArt, rangerTexture, showcaseGearSlots } from './showcase'
 import { addItem, bagCategories, bagGearCategory, bagItemCategory, bagLimit, canSellGear, canSellItem, categories, categoryNames, compatibleGear, fullBag, gearLocked, gearSalePrice, jobRequirement, materialLocked, quoteGearSale, sellQuotedGear, sortBag } from './inventory'
 import type { BagCategory, Category } from './inventory'
 import { directions, edgePoint, nextDirection, regionNeighbor } from './overworld'
@@ -239,10 +239,14 @@ const empty=(text:string)=>`<p class="empty">${text}</p>`
 const badge=(text:string)=>`<span class="badge">${text}</span>`
 const group=(title:string,body:string)=>`<section class="panel-group"><h3>${title}</h3>${body}</section>`
 const itemIcon=(cell:number)=>`<i aria-hidden="true" class="item-art" style="--atlas-x:${cell%4*100/3}%;--atlas-y:${Math.floor(cell/4)*50}%"></i>`
-const gearIcon=(slot:number)=>`<i aria-hidden="true" class="item-art sample-icon" style="${atlasCell(slot)}"></i>`
+const gearIcon=(slot:number,gear?:Gear)=>{
+ const texture=hero.job===1&&gear?rangerTexture(slot,gear.grade):undefined
+ if(texture)return `<img class="ranger-item" alt="" src="${rangerArt(texture)}">`
+ return`<i aria-hidden="true" class="item-art sample-icon" style="${atlasCell(slot)}"></i>`
+}
 const slotLabel=(slot:number)=>slot===0?'主武器':slot===1?'副手':slots[slot]
 const iconCell=(m:Material)=>m==='red'?9:m==='blue'?10:11
-const gearLabel=(g:Gear)=>`<span class="gear-label" style="color:${qualityColors[g.grade]}">${gearIcon(g.slot)}<span>${gearName(g)}</span></span>`
+const gearLabel=(g:Gear)=>`<span class="gear-label" style="color:${qualityColors[g.grade]}">${gearIcon(g.slot,g)}<span>${gearName(g)}</span></span>`
 const gearStats=(g:Gear)=>[g.element!==undefined?elements[g.element]:'',g.leech?'吸血 '+g.leech+'%':''].filter(Boolean).join(' · ')
 const gearDetail=(g:Gear)=>`${quality[g.grade]} · 階級 ${g.tier} · ${jobRequirement(g)} · 穿戴等級不限 · ${g.slot===0?'攻擊 +'+gearPower(g).toFixed(1):'防禦 +'+(gearPower(g)*.48).toFixed(1)}${g.identified?' · 附加屬性 +'+g.roll+(gearStats(g)?' · '+gearStats(g):''):' · 待鑑定'}`
 const materialPrice:Record<Material,number>={red:14,blue:16,weapon:33,armor:26,bless:180,protect:140,warp:34,home:25,blink:38,morph:65,identify:31,book:62,shard:10}
@@ -509,13 +513,14 @@ function paperDoll(){
  const slotCard=(index:number)=>{
   const gear=hero.worn[index], name=slotLabel(index)
   return `<button type="button" class="doll-slot" style="--slot-ink:${gear?qualityColors[gear.grade]:'#e7cfab'}" data-action="doll-slot:${index}" aria-pressed="${selectedSlot===index}" aria-label="${name}：${gear?escape(gearName(gear)):'未裝備'}">
-   ${gear?gearIcon(index):'<span class="doll-empty" aria-hidden="true">＋</span>'}
+   ${gear?gearIcon(index,gear):'<span class="doll-empty" aria-hidden="true">＋</span>'}
    <span>${name}${gear?.plus?' +'+gear.plus:''}</span></button>`
  }
  const gear=hero.worn[selectedSlot], job=jobs[hero.job], stats=attributes(hero), set=setBonus(hero.worn)
- return `<div class="doll-stats">戰力指標 ${combatScore(stats)} · 物攻 ${Math.round(stats.attack)} · 魔攻 ${Math.round(stats.magic)} · 防禦 ${Math.round(stats.defense)}</div>
+ const kitButtons=hero.job===1?`<div class="showcase-kits">${['林地皮甲','月鋼巡弓'].map((name,index)=>button('ranger-kit:'+index,'換上'+name,'quiet')).join('')}</div>`:''
+ return kitButtons+`<div class="doll-stats">戰力指標 ${combatScore(stats)} · 物攻 ${Math.round(stats.attack)} · 魔攻 ${Math.round(stats.magic)} · 防禦 ${Math.round(stats.defense)}</div>
   <div class="doll"><div class="doll-slots">${[2,3,4,9,5].map(slotCard).join('')}</div>
-  <div class="doll-portrait"><div class="doll-figure ${hero.job===0?'sample-doll':''}">${hero.job===0?photographedDoll(hero.worn,true):''}<img src="${playerArt(hero.job)}" alt="">${hero.job===0?photographedDoll(hero.worn,false):equipmentLayers(hero.job,hero.worn)}</div><span>${escape(hero.name)} · ${job.name}</span></div>
+  <div class="doll-portrait"><div class="doll-figure ${hero.job===0?'sample-doll':hero.job===1?'ranger-doll':''}">${hero.job===0?photographedDoll(hero.worn,true):''}<img src="${playerArt(hero.job)}" alt="">${hero.job===0?photographedDoll(hero.worn,false):equipmentLayers(hero.job,hero.worn)}</div><span>${escape(hero.name)} · ${job.name}</span></div>
   <div class="doll-slots">${[0,1,6,7,8].map(slotCard).join('')}</div></div>`+
   (set.pieces>=3?group('套裝效果',empty(set.pieces+' 件 · 防禦 +'+set.defense+(set.damage?' · 物攻及魔攻 +'+set.damage:''))):'')+
   group('角色屬性',`<div class="doll-vitals"><span>生命 ${Math.ceil(hero.hp)} / ${Math.ceil(stats.hp)}</span><span>魔力 ${Math.ceil(hero.mp)} / ${Math.ceil(stats.mp)}</span>
@@ -741,6 +746,23 @@ function perform(key:string,element:HTMLElement){
   return
  }
  if(type==='quest-filter'){questFilter=id;renderPanel();return}
+ if(type==='ranger-kit'&&hero.job===1&&(index===0||index===1)){
+  const fits=(item:Gear)=>Number(item.grade>=2)===index
+  const selection=showcaseGearSlots.map(slot=>{
+   const worn=hero.worn[slot]
+   return worn&&fits(worn)?worn:hero.bag.find(item=>item.slot===slot&&fits(item)&&compatibleGear(hero,item))
+  })
+  if(selection.some(item=>!item)){message('背包與穿戴欄缺少這套裝備的部件','warn');return}
+  for(const item of selection){
+   if(!item||hero.worn[item.slot]===item)continue
+   const previous=hero.worn[item.slot]
+   hero.bag=hero.bag.filter(gear=>gear!==item)
+   if(previous)hero.bag.push(previous)
+   hero.worn[item.slot]=item
+  }
+  record(hero,'equip');compareGear='';sound('loot');message(index?'已換上月鋼巡弓':'已換上林地皮甲','gold')
+  storeProgress();paint();renderPanel();return
+ }
  if(type==='equip'&&bagItem&&compatibleGear(hero,bagItem)){
   const previous=hero.worn[bagItem.slot]
   hero.bag=hero.bag.filter(g=>g!==bagItem)

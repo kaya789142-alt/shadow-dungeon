@@ -1,3 +1,5 @@
+import {rangerArt, rangerTexture} from './showcase'
+import {photographedKit} from './art-sample'
 import { qualityColors } from './data'
 import type { Gear } from './data'
 
@@ -26,6 +28,16 @@ const layers:Layer[]=[
 ]
 
 export function equipmentLayers(job:number,worn:Record<number,Gear>){
+ if(job===1){
+  const pieces=photographedKit(worn).flatMap(part=>{
+   const texture=rangerTexture(part.slot,part.gear.grade)
+   if(!texture)return []
+   const bow=part.slot===0
+   const x=bow?77:part.x*100,y=bow?54:part.y*100
+   return [`<img class="ranger-wear" data-worn-layer="${part.slot}" src="${rangerArt(texture)}" alt="" style="--x:${x}%;--y:${y}%;--span:${part.size*153}%;--turn:${bow?10:part.rotate}deg;--layer:${part.rear?0:2}">`]
+  })
+  return `<div class="ranger-wear-stack" aria-hidden="true">${pieces.join('')}</div>`
+ }
  const pieces=layers.flatMap(({slot,shape,anchors})=>{
   const gear=worn[slot]
   if(!gear)return []

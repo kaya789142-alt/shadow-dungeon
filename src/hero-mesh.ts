@@ -66,3 +66,14 @@ export class HeroMesh{
  }
 }
 export const meshPadding=size/(size-2*border)
+
+// The showcase uses individually painted cells, including two distinct ground contacts per heading.
+export function rangerFrame(pose:HeroPose,direction:number,step:number,age:number){
+ if(pose==='walk'||pose==='run')return {texture:'ranger-gait',frame:String(direction*2+step),native:true}
+ const index=pose==='attack'?age<.05?0:age<.10?1:age<.14?2:age<.22?3:0:
+  pose==='cast'?age<.06?4:age<.10?5:age<.23?6:7:
+  pose==='hurt'||pose==='evade'||pose==='block'?age<.08?9:age<.17?10:11:
+  pose==='dead'?age<.13?12:age<.27?13:age<.43?14:15:
+  pose==='revive'?age<.20?13:age<.40?11:4:4
+ return {texture:'ranger-actions',frame:String(index),native:false}
+}

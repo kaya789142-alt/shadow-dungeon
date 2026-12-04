@@ -125,13 +125,16 @@ const village:Scenery[]=[
 function woodland(random:()=>number){
  const values:Scenery[]=[
   {name:'watchpost',x:1163,y:380,size:199,collision:39,layer:true},
+  {name:'beech',x:351,y:422,size:202,collision:24,layer:true},
+  {name:'fallen',x:390,y:666,size:81,collision:12,layer:true},
+  {name:'ferns',x:230,y:610,size:43,collision:0},
   {name:'gate',x:116,y:536,size:107,collision:0,layer:true},
   {name:'gate',x:1380,y:535,size:105,collision:0,flip:true,layer:true}
  ]
  const reserves=[{x:292,y:530},{x:373,y:555},{x:467,y:521},{x:1200,y:590},{x:1072,y:362},{x:1154,y:752},{x:1382,y:848}]
  for(let i=0;i<225;i++){
   const x=65+random()*1370,y=58+random()*920
-  if(Math.abs(y-horizontalTrailY(x,1))<61||riverEdge(x,y)<13||Math.abs(x-roadX)<65||reserves.some(p=>Math.hypot(p.x-x,p.y-y)<58))continue
+  if(Math.hypot((x-280)*.84,y-543)<123||Math.abs(y-horizontalTrailY(x,1))<61||riverEdge(x,y)<13||Math.abs(x-roadX)<65||reserves.some(p=>Math.hypot(p.x-x,p.y-y)<58))continue
   if(values.some(p=>Math.hypot(p.x-x,p.y-y)<45))continue
   const stand=.53+.20*Math.sin(x/88)*Math.sin(y/53)
   const tree=random()<stand
@@ -147,6 +150,16 @@ export function drawRemasteredLandscape(scene:Phaser.Scene,zone:number,random:()
  const c=texture.getContext()
  c.scale(2,2)
  paintRemasterGround(scene,c,zone)
+ if(zone===1){
+  // Filtered canopy light is baked with the terrain so combat draws no extra passes.
+  for(const [x,y,radius] of [[260,510,143],[529,553,132],[835,451,148],[1190,597,157],[1385,430,108]]){
+   c.save();c.translate(x,y);c.scale(1,.48)
+   const light=c.createRadialGradient(0,0,7,0,0,radius)
+   light.addColorStop(0,'#dbc68a3d');light.addColorStop(.48,'#b1a27524');light.addColorStop(1,'#c3b27a00')
+   c.fillStyle=light;c.fillRect(-radius,-radius,radius*2,radius*2)
+   c.restore()
+  }
+ }
  const props=zone===0?village:woodland(random)
  const foreground:{x:number;y:number;sprite:Phaser.GameObjects.Image}[]=[]
  const obstacles:{x:number;y:number;r:number}[]=[]

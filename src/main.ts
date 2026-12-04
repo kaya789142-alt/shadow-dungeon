@@ -22,6 +22,8 @@ import { realmChart } from './cartography'
 import { equipmentLayers } from './equipment-appearance'
 import { atlasCell, photographedDoll, sampleArt } from './art-sample'
 import './art-sample.css'
+import './showcase.css'
+import { showcaseGearSlots } from './showcase'
 import { addItem, bagCategories, bagGearCategory, bagItemCategory, bagLimit, canSellGear, canSellItem, categories, categoryNames, compatibleGear, fullBag, gearLocked, gearSalePrice, jobRequirement, materialLocked, quoteGearSale, sellQuotedGear, sortBag } from './inventory'
 import type { BagCategory, Category } from './inventory'
 import { directions, edgePoint, nextDirection, regionNeighbor } from './overworld'
@@ -322,7 +324,7 @@ function renderPanel(){
    <p class="build-label" data-build="${release.id}">${versionLabel} · ${releaseDate}（台灣） · ${release.id}</p>
    <div class="title-rule"><i></i></div>
    <p class="title-copy">遠古封印已出現裂痕。<br>循著燼燈的微光，走入暗影。</p>
-   <div class="title-buttons">${hasSave?button('continue',icon('arrow',18)+' 繼續冒險','primary'):button('create',icon('sword',18)+' 開始冒險','primary')}${hasSave?button('create','新的冒險','quiet'):''}</div>
+   <div class="title-buttons">${button('showcase',icon('arrow',18)+' 妖精森林試玩','primary showcase-launch')}${hasSave?button('continue',icon('arrow',18)+' 繼續冒險','primary'):button('create',icon('sword',18)+' 開始冒險','primary')}${hasSave?button('create','新的冒險','quiet'):''}</div>
    ${hasSave?`<p class="character-current">${escape(hero.name)} · ${jobs[hero.job].name} · 等級 ${hero.level}</p>`:''}
    <div class="title-links">${button('roster','選擇角色','quiet')}${button('import',icon('book',13)+' 匯入存檔','quiet')}${button('title-help',icon('game',14)+' 操作指南','quiet')}</div>`,'title-modal')
   return
@@ -615,6 +617,17 @@ function perform(key:string,element:HTMLElement){
   return
  }
  if(type==='create'){titleState='create';jobIndex=hero.job;renderPanel();select('#new-name').focus();return}
+ if(type==='showcase'){
+  const existing=roster(hasSave?hero:undefined).find(character=>character.name==='林地斥候'&&character.job===1)
+  if(existing){if(switchCharacter(existing))start(true);return}
+  const scout=createHero('林地斥候',1)
+  Object.assign(scout,{zone:1,x:218,y:535,level:6,skills:[1,1,1,1,1]})
+  scout.pickup.enabled=false
+  scout.bag=showcaseGearSlots.map(slot=>makeGear(slot,2,1,slot===0?1:undefined,()=>.4))
+  scout.worn=Object.fromEntries(showcaseGearSlots.map(slot=>[slot,makeGear(slot,0,1,slot===0?1:undefined,()=>.4)]))
+  if(switchCharacter(scout)){start(true);openPanel('shield')}
+  return
+ }
  if(type==='continue'){start(true);return}
  if(type==='job'){
   jobIndex=index

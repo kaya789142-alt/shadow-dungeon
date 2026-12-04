@@ -105,7 +105,8 @@ export function record(hero:Hero,event:string,amount=1,target?:number){
 export function achievementTitles(hero:Hero){
  return achievements.filter(item=>(hero.stats[item.event]??0)>=item.count)
 }
-export const saveKey='shadow-dungeon.v1'
+export const storageNamespace='shadow-dungeon.showcase-v6'
+export const saveKey=storageNamespace+'.v1'
 export function save(hero:Hero){localStorage.setItem(saveKey,JSON.stringify(hero))}
 const object = (value:unknown):value is Record<string,unknown> => typeof value==='object'&&value!==null&&!Array.isArray(value)
 const integer = (value:unknown,min:number,max:number):value is number => typeof value==='number'&&Number.isInteger(value)&&value>=min&&value<=max

@@ -1,7 +1,7 @@
-import { decodeSave, save, saveKey } from './model.ts'
+import { decodeSave, save, saveKey, storageNamespace } from './model.ts'
 import type { Hero } from './model.ts'
 
-const prefix='shadow-dungeon.character.'
+const prefix=storageNamespace+'.character.'
 function archived(id:string){
  try{
   const raw=localStorage.getItem(prefix+id)

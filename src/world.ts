@@ -1,6 +1,7 @@
 import { paintSteelContact } from './remaster-combat'
 import { LandscapeLight } from './remaster-light'
 import { isRemastered, remasterAtlases, remasterGround, remasterProps, riverCrossing, riverEdge } from './remaster-terrain'
+import { advanceGait, footContact, type HeroPose } from './hero-motion'
 import { attackDuration, castRelease, flightToContact, meleeContact } from './animation'
 import { daylight, guardedDamage, trapState } from './epic'
 import Phaser from 'phaser'
@@ -24,7 +25,7 @@ import { artKeys, creatureArt, heroArt, missingPortraits, motionKeys, performanc
 
 type Monster={definition:typeof allMonsters[number]; x:number;y:number; home:Point; hp:number; max:number; hitAt:number; sleep:number; frozen:number; angry:boolean; hurt:number; impact?:number; windup?:number; tell?:{end:number;x:number;y:number; angle:number; phase:number}}
 const defenseReach=(def:Monster['definition'])=>def.ranged?139:def.boss?76:38
-type Strike='slash'|'arrow'|'spell'|'ring'|'frost'|'flame'
+type Strike='slash'|'arrow'|'spell'|'ring'|'frost'|'flame'|'lightning'|'heal'
 const traps=[{x:545,y:531},{x:963,y:554}]
 const riftPoint={x:900,y:535}
 const elementColors=[0xff995f,0x99dfff,0xffd477,0xc785e7,0xffe0a4]
@@ -62,11 +63,12 @@ export class World extends Phaser.Scene {
  private heading=1
  private landscapeLight!:LandscapeLight
  private weatherInk!:Phaser.GameObjects.Graphics
- private nextStep=0
+ private gait=0
  private skippedTargets=new WeakMap<Monster,number>()
  private failedChase=0
  private trapClaims=[-1,-1]
  private poseStarted=0
+ private alternateSwing=false
  private actionEvent:{at:number;run:()=>void}|undefined
  private npcActivity=new Map<number,number>()
  private graphics!:Phaser.GameObjects.Graphics
@@ -83,7 +85,7 @@ export class World extends Phaser.Scene {
  private running=false
  private bursts:Burst[]=[]
  private keys?:Record<string,Phaser.Input.Keyboard.Key>
- private pose:Pose='idle'
+ private pose:HeroPose='idle'
  private poseUntil=0
  private facing=1
  private moving=false
@@ -212,7 +214,7 @@ export class World extends Phaser.Scene {
   this.lastCombat=-10
   this.actionEvent=undefined
   this.npcActivity.clear()
-  this.nextStep=this.clock
+  this.gait=0
   this.trapClaims=[-1,-1]
   this.obstacles=this.ensureMap(zone).obstacles
   const point=position??(safeZone(zone)?spawn:entry)
@@ -397,7 +399,7 @@ export class World extends Phaser.Scene {
  }
  revive(){
   this.dead=false;this.auto=false;this.pose='idle';this.hiddenUntil=0;this.shieldUntil=0;this.morph=undefined;this.pet=undefined
-  this.enter(0,spawn,true);this.restore();this.callbacks.refresh()
+  this.enter(0,spawn,true);this.setPose('revive',.66);this.restore();this.callbacks.refresh()
  }
  lock(mob:Monster){
   this.failedChase=0
@@ -430,13 +432,15 @@ export class World extends Phaser.Scene {
   if(this.actionEvent)return
   const stats=attributes(this.hero), job=jobs[this.hero.job]
   if(mob.hp<=0||dist(this.hero,mob)>job.range||!this.line(this.hero,mob)||this.clock-this.lastAttack<stats.interval/(this.morph?morphs[this.morph.id][3]:1))return
+  const chaining=this.clock-this.lastAttack<stats.interval+.24
+  this.alternateSwing=chaining&&!this.alternateSwing
   this.lastAttack=this.clock
   this.facing=mob.x<this.hero.x?-1:1
   this.heading=this.direction(mob.x-this.hero.x,mob.y-this.hero.y)
   const style=this.hero.job===1?'arrow':this.hero.job===2?'spell':'slash'
   const projectile=style!=='slash'
   const magic=this.hero.job===2,power=magic?stats.magic:stats.attack
-  this.setPose('attack',attackDuration(projectile))
+  this.setPose(!projectile&&this.alternateSwing?'combo':'attack',attackDuration(projectile))
   this.scheduleAction(meleeContact,()=>{
    if(mob.hp<=0||dist(this.hero,mob)>job.range+8||!this.line(this.hero,mob))return
    this.burst(mob,job.color,50,this.hero,style)
@@ -466,7 +470,8 @@ export class World extends Phaser.Scene {
   if(offensive&&skill.effect!=='area'&&!valid){this.callbacks.message('目標不在技能範圍內','warn');return}
   this.hero.mp-=skill.mana;this.cooldowns[index]=this.clock+skill.cooldown
   if(valid&&target){this.heading=this.direction(target.x-this.hero.x,target.y-this.hero.y);this.facing=target.x<this.hero.x?-1:1}
-  this.setPose('cast',.45)
+  const heavy=(this.hero.job===0||this.hero.job===3)&&offensive
+  this.setPose(heavy?'heavy':'cast',heavy?.39:.45)
   this.scheduleAction(castRelease,()=>this.resolveCast(index,rank,target))
  }
  private resolveCast(index:number,rank:number,target:Monster|undefined){
@@ -475,7 +480,7 @@ export class World extends Phaser.Scene {
   record(this.hero,'cast');sound('magic')
   const zone=this.hero.zone
   const stats=attributes(this.hero), boost=1+(rank-1)*.18
-  if(skill.effect==='heal'){this.hero.hp=Math.min(stats.hp,this.hero.hp+stats.hp*skill.power*boost);this.burst(this.hero,0x94f0b9,65)}
+  if(skill.effect==='heal'){this.hero.hp=Math.min(stats.hp,this.hero.hp+stats.hp*skill.power*boost);this.burst(this.hero,0x94f0b9,65,undefined,'heal')}
   else if(skill.effect==='shield'){this.shield=skill.power;this.shieldUntil=this.clock+5*boost;this.burst(this.hero,0xffd27c,69)}
   else if(skill.effect==='stealth'){this.hiddenUntil=this.clock+5*boost;this.target=undefined;this.burst(this.hero,0xae82da,55)}
   else if(skill.effect==='summon'){this.pet={id:skill.power,end:this.clock+52*boost,x:this.hero.x-22,y:this.hero.y+15,hit:0};this.burst(this.hero,0x8feeb4,65)}
@@ -490,8 +495,9 @@ export class World extends Phaser.Scene {
    }
    if(this.hero.zone!==zone)return
    const frost=skill.effect==='freeze', fire=this.hero.job===2&&index===0
-   const style=frost?'frost':fire?'flame':skill.effect==='area'?'ring':magic?'spell':job.range>100?'arrow':'slash'
-   this.burst(skill.effect==='area'?center:valid?target:this.hero,frost?0x8dddf6:fire?0xff9362:job.color,skill.effect==='area'?100:48,valid?this.hero:undefined,style)
+   const lightning=this.hero.job===2&&index===1
+   const style=frost?'frost':fire?'flame':lightning?'lightning':skill.effect==='area'?'ring':magic?'spell':job.range>100?'arrow':'slash'
+   this.burst(skill.effect==='area'?center:valid?target:this.hero,frost?0x8dddf6:fire?0xff9362:lightning?0xc9c0ff:job.color,skill.effect==='area'?100:48,valid?this.hero:undefined,style)
    const impact=()=>{
     for(const mob of victims){
      if(skill.effect==='freeze')mob.frozen=this.clock+2.1*boost
@@ -587,7 +593,10 @@ export class World extends Phaser.Scene {
   const parts=[result.gold?result.gold+' 金幣':'',result.material?'道具':'',result.gear?'裝備':''].filter(Boolean)
   this.callbacks.message('拾取 '+parts.join('、'),result.gear&&result.gear.grade>=2?'gold':'')
   sound('loot')
-  if(!auto)this.callbacks.refresh()
+  if(!auto){
+   if(!this.actionEvent)this.setPose('pickup',.43)
+   this.callbacks.refresh()
+  }
   return true
  }
  private openChest(){
@@ -613,6 +622,7 @@ export class World extends Phaser.Scene {
   if(!this.hero.items[kind]){this.callbacks.message('藥水不足','warn');return}
   if(this.hero[key]>=stats[key]&&!safeZone(this.hero.zone))return
   this.hero.items[kind]--;this.hero[key]=Math.min(stats[key],this.hero[key]+stats[key]*.46)
+  if(!this.actionEvent)this.setPose('drink',.57)
   record(this.hero,'potion');sound('heal');this.burst(this.hero,kind==='red'?0xeb7282:0x7ba9e6,45);this.callbacks.refresh()
  }
  transform(id?:number){
@@ -631,20 +641,20 @@ export class World extends Phaser.Scene {
  private float(p:Point,text:string,color:string,critical=false){
   if(this.hero.preferences.damageText)this.worldText.damage(p,text,color,critical,this.previewFrames)
  }
- private setPose(pose:Pose,duration=.29){this.pose=pose;this.poseStarted=this.clock;this.poseUntil=this.clock+duration}
+ private setPose(pose:HeroPose,duration=.29){this.pose=pose;this.poseStarted=this.clock;this.poseUntil=this.clock+duration}
  private hurt(mob:Monster,multiplier=1){
   if(this.dead||this.hiddenUntil>this.clock)return
   this.lastCombat=this.clock
   const stats=attributes(this.hero)
-  if(Math.random()<stats.evade){this.float(this.hero,'閃避','#c7dade');return}
+  if(Math.random()<stats.evade){if(!this.actionEvent)this.setPose('evade',.34);this.float(this.hero,'閃避','#c7dade');return}
   const level=mob.definition.level
   const shield=this.shieldUntil>this.clock?this.shield:0
   const {blocked,damage}=guardedDamage(((8+level*3.1)*multiplier-stats.defense)*(1-shield)*(this.pet?.id===2?.82:1),this.hero.worn[1],Math.random())
   if(blocked){this.burst(this.hero,0xffdf93,37);sound('forge')}
   this.hero.hp=Math.max(0,this.hero.hp-damage)
-  this.float(this.hero,blocked?'格擋 '+damage:String(damage),blocked?'#ffe5a6':'#ff9d94');if(!this.actionEvent)this.setPose('hurt')
+  this.float(this.hero,blocked?'格擋 '+damage:String(damage),blocked?'#ffe5a6':'#ff9d94');if(!this.actionEvent)this.setPose(blocked?'block':'hurt')
   if(this.hero.hp===0){
-   this.dead=true;this.actionEvent=undefined;this.setPose('dead');this.auto=false;this.hero.gold=Math.floor(this.hero.gold*.94);sound('death');this.callbacks.death()
+   this.dead=true;this.actionEvent=undefined;this.setPose('dead',.60);this.auto=false;this.hero.gold=Math.floor(this.hero.gold*.94);sound('death');this.callbacks.death()
   }
  }
  private hazard(mob:Monster, p:Point){
@@ -739,6 +749,7 @@ export class World extends Phaser.Scene {
    const dx=this.joystick.x+Number(!!(k?.D.isDown||k?.RIGHT.isDown))-Number(!!(k?.A.isDown||k?.LEFT.isDown))
    const dy=this.joystick.y+Number(!!(k?.S.isDown||k?.DOWN.isDown))-Number(!!(k?.W.isDown||k?.UP.isDown))
    const speed=this.movementSpeed
+   const start={x:hero.x,y:hero.y,zone:hero.zone,heading:this.heading}
    this.moving=false;this.running=false
    if(dx||dy){
     this.journey=undefined
@@ -748,7 +759,7 @@ export class World extends Phaser.Scene {
     const stride=speed*(this.running?1.21:1)
     this.moving=!this.actionEvent&&this.walk(hero,dx/norm*stride*dt,dy/norm*stride*dt)
     if(!this.actionEvent){this.heading=this.direction(dx,dy);if(dx)this.facing=dx>0?1:-1}
-   }else if(!this.interactNear()){
+   }else if(!this.actionEvent&&!this.interactNear()){
     if(this.auto&&!this.target&&!this.destination){
      const drop=this.hero.pickup.enabled?this.loot.find(item=>dist(hero,item)<this.hero.pickup.range+185&&canCollect(hero,item,true)):undefined
      if(drop)this.approach(drop,()=>{if(this.collect(drop,true))this.callbacks.refresh()})
@@ -770,10 +781,11 @@ export class World extends Phaser.Scene {
      else this.moving=this.go(this.destination,speed,dt,this.interactionPoint?47:10)
     }
    }
-   if(this.moving&&this.clock>=this.nextStep){
-    footstep(safeZone(hero.zone)||hero.zone>=4&&hero.zone!==10)
-    this.nextStep=this.clock+(this.running?.25:.37)
-   }
+   if(this.moving&&hero.zone===start.zone){
+    const next=advanceGait(this.gait,Math.hypot(hero.x-start.x,hero.y-start.y),hero.job,this.running)
+    if(footContact(this.gait,next))footstep(safeZone(hero.zone)||hero.zone>=4&&hero.zone!==10)
+    this.gait=next
+   }else if(this.heading!==start.heading&&this.poseUntil<=this.clock)this.setPose('turn',.14)
    if(this.moving&&!hero.stats.move)record(hero,'move')
    if(hero.zone===13||hero.zone===14)traps.forEach((trap,i)=>{
     const {cycle,active}=trapState(this.clock,i)
@@ -1034,13 +1046,13 @@ export class World extends Phaser.Scene {
    g.lineStyle(1,0xe6bd85,.76).strokeEllipse(hero.x,hero.y+2,42,14)
    g.fillStyle(0xe7ad6d,.15).fillEllipse(hero.x,hero.y+2,41,13)
    const mix=this.morph?morphs[this.morph.id]:undefined
-   const pose:Pose=this.dead?'dead':this.poseUntil>this.clock?this.pose:this.moving?(this.running?'run':'walk'):'idle'
+   const pose:HeroPose=this.dead?'dead':this.poseUntil>this.clock?this.pose:this.moving?(this.running?'run':'walk'):'idle'
    const name=mix?['guard','guard','wolf','wraith','guard','dragon'][this.morph!.id]:heroArt(hero.job)
    if(hero.preferences.shadows)g.fillStyle(0x120e16,.49).fillEllipse(hero.x,hero.y+1,43,13)
-   this.portraits.draw('hero',name,hero.x,hero.y,91,pose,this.previewFrames,this.heading,this.dead?undefined:this.clock-this.poseStarted)
-   const kit=hero.job===0&&!mix?this.portraits.equipment(hero.worn,pose,this.heading).join(','):''
+   this.portraits.draw('hero',name,hero.x,hero.y,91,pose,this.previewFrames,this.heading,this.dead||this.poseUntil<=this.clock?undefined:this.clock-this.poseStarted,undefined,false,this.poseUntil-this.poseStarted,pose==='walk'||pose==='run'?this.gait:undefined)
+   const kit=mix?'':this.portraits.equipment(hero.worn,pose,this.heading,hero.job).join(',')
    if(this.viewportNode.dataset.kit!==kit)this.viewportNode.dataset.kit=kit
-   if(hero.job!==0&&hero.worn[1]&&!mix)this.portraits.armor(pose,this.heading)
+   if(this.viewportNode.dataset.motion!==pose)this.viewportNode.dataset.motion=pose
    if(this.viewportNode.dataset.pose!==this.portraits.heroFrame)this.viewportNode.dataset.pose=this.portraits.heroFrame
    if(this.viewportNode.dataset.facing!==String(this.heading))this.viewportNode.dataset.facing=String(this.heading)
    const weapon=hero.worn[0], armor=hero.worn[3]
@@ -1089,10 +1101,34 @@ export class World extends Phaser.Scene {
     const radius=15+size*.56
     arc(7,radius,effect.color,.27);arc(2,radius,0xffe9c4,.95);arc(1.4,radius-4,effect.color,.72)
    }
-   if(effect.source&&t<.63&&effect.style!=='slash'){
+   if(effect.style==='lightning'&&t<.48){
+    const fade=(1-t/.48)**2
+    for(let fork=-1;fork<=1;fork++){
+     let x=effect.x+fork*size*.52,y=effect.y-84
+     for(let jump=1;jump<=5;jump++){
+      const nextX=effect.x+fork*size*.52+Math.sin(jump*5+fork*7)*10*(1-jump/6)
+      const nextY=effect.y-84+jump*16
+      this.battleEffects.lineStyle(6,0xa793ff,fade*.32).lineBetween(x,y,nextX,nextY)
+      this.battleEffects.lineStyle(1.25,0xfff4ff,fade*.94).lineBetween(x,y,nextX,nextY)
+      x=nextX;y=nextY
+     }
+    }
+   }
+   if(effect.style==='heal'){
+    for(let i=0;i<6;i++){
+     const a=i*Math.PI/3+t*1.6
+     const x=effect.x+Math.cos(a)*size*.44,y=effect.y-14+Math.sin(a)*size*.21-36*t
+     this.battleEffects.fillStyle(0x8ef0bb,(1-t)*.20).fillCircle(x,y,5)
+     this.battleEffects.fillStyle(0xe3ffdc,(1-t)*.82).fillCircle(x,y,1.7)
+    }
+   }
+   if(effect.source&&t<.63&&['arrow','spell','flame','frost'].includes(effect.style)){
     if(effect.style==='arrow'){
      const direction=angle(effect.source,effect), x=Phaser.Math.Linear(effect.source.x,effect.x,t/.63),y=Phaser.Math.Linear(effect.source.y,effect.y,t/.63)-20
-     this.battleEffects.lineStyle(2,0xffe5ad,.98).lineBetween(x-Math.cos(direction)*18,y-Math.sin(direction)*18,x,y)
+     const dx=Math.cos(direction),dy=Math.sin(direction)
+     this.battleEffects.lineStyle(4,0xb3dd9f,.23).lineBetween(x-dx*32,y-dy*32,x,y)
+     this.battleEffects.lineStyle(1.5,0xffe5ad,.98).lineBetween(x-dx*18,y-dy*18,x,y)
+     this.battleEffects.fillStyle(0xffebd2,.93).fillTriangle(x,y,x-dx*6-dy*2,y-dy*6+dx*2,x-dx*6+dy*2,y-dy*6-dx*2)
      continue
     }
     const x=Phaser.Math.Linear(effect.source.x,effect.x,t/.63),y=Phaser.Math.Linear(effect.source.y,effect.y,t/.63)-15

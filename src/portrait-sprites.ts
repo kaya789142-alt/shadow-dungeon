@@ -1,7 +1,8 @@
 import { growthFrames, preloadRemaster, remasterAtlases, remasterGround, remasterProps } from './remaster-terrain'
-import { attackFrame, locomotionFrame } from './animation'
+import { HeroMesh, meshPadding } from './hero-mesh'
+import { strideFrame, swingMountProgress, type HeroPose } from './hero-motion'
+import { attackFrame, castRelease, locomotionFrame } from './animation'
 import Phaser from 'phaser'
-import type { Pose } from './art'
 import type { Gear } from './data'
 import { directionalAtlas, directionalTexture, photographedKit, sampleActors, sampleArt, sampleAtlas, sampleGround } from './art-sample'
 
@@ -76,55 +77,52 @@ export function missingPortraits(scene:Phaser.Scene){
 export class PortraitSprites {
  private images=new Map<object|string,Phaser.GameObjects.Image>()
  private drawn=new Set<object|string>()
- private feet:Phaser.GameObjects.Image[]=[]
+ private mesh:HeroMesh
+ private bodySize={width:0,height:0}
+ private heroPoseAge=0
  heroFrame=''
- private poses=new Map<object|string,{pose:Pose;since:number}>()
- constructor(private scene:Phaser.Scene){}
- armor(pose:Pose,heading:number){
-  const body=this.images.get('hero')
-  if(pose==='dead'||!body)return
-  const key='hero-shield'
-  let shield=this.images.get(key)
-  if(!shield){shield=this.scene.add.image(body.x,body.y,'sample-equipment','1');this.images.set(key,shield)}
-  this.drawn.add(key)
-  const rear=heading>=5
-  const offset=body.flipX||heading===3||heading===4||heading===5?1:-1
-  const dy=-body.displayHeight*.49, dx=offset*body.displayWidth*.27
-  const a=body.rotation
-  const size=body.displayHeight*.34
-  shield.setVisible(true).setPosition(body.x+dx*Math.cos(a)-dy*Math.sin(a),body.y+dy*Math.cos(a)+dx*Math.sin(a))
-   .setDepth(body.depth+(rear?-.0002:.0002)).setDisplaySize(size,size).setFlipX(offset>0).setRotation(a)
- }
- equipment(worn:Record<number,Gear>,pose:Pose,direction:number){
+ private poses=new Map<object|string,{pose:HeroPose;since:number}>()
+ constructor(private scene:Phaser.Scene){this.mesh=new HeroMesh(scene)}
+ equipment(worn:Record<number,Gear>,pose:HeroPose,direction:number,job:number){
   const body=this.images.get('hero')
   if(!body||pose==='dead')return []
-  const directional=body.texture.key===directionalTexture||body.texture.key.startsWith('remaster-')
-  const motion=body.frame.name.startsWith('attack')?'strike':directional&&(/^(stride|pass)/.test(body.frame.name)||body.texture.key==='remaster-run'||body.texture.key==='remaster-sprint')?'walk':'idle'
+  const swinging=pose==='attack'||pose==='heavy'||pose==='combo'
+  const motion=swinging?'strike':pose==='walk'||pose==='run'?'walk':'idle'
+  const blend=swinging?swingMountProgress(pose,this.heroPoseAge):1
+  const resting=swinging?photographedKit(worn,'idle',direction):[]
   const angle=body.rotation, sine=Math.sin(angle),cosine=Math.cos(angle),mirror=body.flipX?-1:1
   const slots:number[]=[]
-  for(const part of photographedKit(worn,motion,directional?direction:undefined)){
+  for(const part of photographedKit(worn,motion,direction)){
+   if(part.slot===0&&job!==0)continue // The bow, staff and class blades are painted into the class art.
    // Rear detail art retains its original coat. Small parts stay clear of the back silhouette.
    const rear=direction>=5
    if(rear&&[2,3,4,7,8,9].includes(part.slot))continue
-   const dx=(part.x-.5)*body.displayWidth*mirror
-   const dy=(part.y-1)*body.displayHeight
+   const rest=resting.find(item=>item.slot===part.slot)??part
+   const x=Phaser.Math.Linear(rest.x,part.x,blend)
+   const shieldRaise=pose==='block'&&part.slot===1?Math.sin(Math.min(1,this.heroPoseAge/.29)*Math.PI)*.10:0
+   const y=Phaser.Math.Linear(rest.y,part.y,blend)-shieldRaise
+   const [px,py]=this.mesh.map(x,y)
+   const [tx,ty]=this.mesh.map(x,y-.12)
+   const dx=(px-.5)*this.bodySize.width
+   const dy=(py-1)*this.bodySize.height
+   const turn=Math.atan2((px-tx)*this.bodySize.width,(py-ty)*this.bodySize.height)
    const key='hero-wear-'+part.slot
    let image=this.images.get(key)
    if(!image){image=this.scene.add.image(body.x,body.y,'sample-equipment',String(part.slot));this.images.set(key,image)}
-   const size=body.displayHeight*part.size*.91
+   const size=this.bodySize.height*part.size*.91
    image.setOrigin(part.slot===0?.22:.5,part.slot===0?.78:.5)
    image.setPosition(body.x+dx*cosine-dy*sine,body.y+dx*sine+dy*cosine)
-    .setVisible(true).setDisplaySize(size,size).setFlipX(directional?direction>=3&&direction<=5:body.flipX)
-    .setRotation(angle+Phaser.Math.DegToRad(part.rotate)*mirror)
+    .setVisible(true).setDisplaySize(size,size).setFlipX(direction>=3&&direction<=5)
+    .setRotation(angle+Phaser.Math.DegToRad(Phaser.Math.Linear(rest.rotate,part.rotate,blend))*mirror-turn)
     .setDepth(body.depth+(part.rear||rear?-.00016:.0001+part.slot*.000006))
    this.drawn.add(key);slots.push(part.slot)
   }
   return slots
  }
- begin(){this.drawn.clear();for(const foot of this.feet)foot.setVisible(false)}
+ begin(){this.drawn.clear()}
  end(){for(const [key,image] of this.images)if(!this.drawn.has(key))image.setVisible(false)}
- reset(){for(const image of [...this.images.values(),...this.feet])image.destroy();this.images.clear();this.poses.clear();this.feet=[]}
- draw(key:object|string,name:string,x:number,y:number,height:number,pose:Pose,time:number,direction:number,poseElapsed?:number,override?:{atlas:string;frame:string},impact=false){
+ reset(){for(const image of this.images.values())image.destroy();this.images.clear();this.poses.clear();this.mesh.reset()}
+ draw(key:object|string,name:string,x:number,y:number,height:number,pose:HeroPose,time:number,direction:number,poseElapsed?:number,override?:{atlas:string;frame:string},impact=false,actionDuration=.30,gait?:number){
   let state=this.poses.get(key)
   if(!state||state.pose!==pose){state={pose,since:time};this.poses.set(key,state)}
   const elapsed=Math.max(0,poseElapsed??time-state.since)
@@ -134,12 +132,13 @@ export class PortraitSprites {
   const walking=pose==='run'||pose==='walk'
   const rear=direction>=5&&direction<=7&&adventurers.includes(name)
   const front=adventurers.includes(name)&&(!rear||stagedJobs.includes(name)&&['cast','hurt','dead'].includes(pose))
-  const frame=front?(walking?Math.floor(time*(pose==='run'?11:7))%2?'stride-a':'stride-b':
+  const stridePhase=gait===undefined?Math.floor(time*(pose==='run'?11:7))%2:strideFrame(gait)
+  const frame=front?(walking?stridePhase?'stride-a':'stride-b':
    pose==='attack'&&elapsed>.045?'strike':pose==='cast'?'channel':pose==='hurt'?'recoil':pose==='dead'?'fall':'__BASE'):'__BASE'
   const response=name==='knight'&&!rear&&(pose==='cast'||pose==='dead'||pose==='hurt')
   const directional=name==='knight'&&!response&&pose!=='cast'&&pose!=='dead'
-  const action=attackFrame(elapsed)
-  const stridePhase=Math.floor(time*(pose==='run'?11:7))%2
+  const swinging=pose==='attack'||pose==='combo'||pose==='heavy'
+  const action=attackFrame(elapsed,pose==='heavy'||pose==='cast'?castRelease:undefined)
   let stage=override
   let nativeFacing=directional
   if(stagedJobs.includes(name)){
@@ -147,7 +146,17 @@ export class PortraitSprites {
     stage={atlas:name,frame:locomotionFrame(direction)}
     nativeFacing=true
    }
-   if(pose==='attack'||name==='mage'&&pose==='cast')stage={atlas:name,frame:attackFrame(pose==='cast'?elapsed+.04:elapsed)}
+   if(key==='hero'&&(pose==='idle'||pose==='turn')){
+    stage={atlas:name,frame:locomotionFrame(direction)}
+    nativeFacing=true
+   }
+   if(swinging||pose==='cast'){
+    if(direction<=4)stage={atlas:name,frame:action}
+    else if(key==='hero'){
+     stage={atlas:name,frame:locomotionFrame(direction)}
+     nativeFacing=true
+    }
+   }
   }
   if(name==='sample-wolf'||name==='sample-warden'){
    const atlas=name.slice('sample-'.length)
@@ -156,18 +165,18 @@ export class PortraitSprites {
    if(effect)stage={atlas,frame:effect}
   }
   const knightSet=name==='knight'?(pose==='run'?stridePhase?'run':'sprint':
-   pose==='attack'&&action!=='contact'?'guard':pose==='cast'?(elapsed<.10?'guard':'cast'):
+   swinging&&action!=='contact'?'guard':pose==='cast'?(elapsed<castRelease?'guard':'cast'):
    pose==='hurt'?(elapsed<.13?'hurt':'guard'):pose==='dead'?(elapsed<.13?'hurt':'fall'):undefined):undefined
   if(knightSet)nativeFacing=true
   const growth=name==='remaster-growth'
   const growthFrame=pose==='dead'?'fall':pose==='attack'?impact?'strike':'windup':walking?(stridePhase?'stride':'pass'):pose==='hurt'?'windup':'idle'
   const texture=growth?name:knightSet?'remaster-'+knightSet:stage?'stage-'+stage.atlas:response?'epic-knight':directional?directionalTexture:frame!=='__BASE'?'motion-'+name:rear?name+'-back':name
-  const beat=walking?(stridePhase?'stride':'pass'):pose==='attack'&&action==='contact'?'attack':'idle'
-  const responseFrame=pose==='cast'?elapsed<.10?'cast-gather':'cast-release':
+  const beat=walking?(stridePhase?'stride':'pass'):swinging&&action==='contact'?'attack':'idle'
+  const responseFrame=pose==='cast'?elapsed<castRelease?'cast-gather':'cast-release':
    pose==='hurt'?elapsed<.11?'hurt-recoil':'hurt-brace':elapsed<.18?'death-kneel':'death-rest'
   const spriteFrame=growth?growthFrame:knightSet?String(direction):stage?.frame??(response?responseFrame:directional?beat+'-'+direction:frame)
   const authored=growth||!!knightSet||!!stage||response||(directional?pose!=='hurt':frame!=='__BASE')
-  if(key==='hero')this.heroFrame=texture+':'+spriteFrame
+  if(key==='hero'){this.heroFrame=texture+':'+spriteFrame;this.heroPoseAge=elapsed}
   let image=this.images.get(key)
   if(!image){
    image=this.scene.add.image(x,y,texture,spriteFrame).setOrigin(.5,1)
@@ -177,6 +186,7 @@ export class PortraitSprites {
   const source=image.frame
   const sourceWidth=source.realWidth,sourceHeight=source.realHeight
   const renderedHeight=growth&&pose==='dead'?height*.59:knightSet==='fall'?height*.41:knightSet==='hurt'&&pose==='dead'?height*.78:stage?.frame==='death'?height*.51:response&&pose==='dead'?(spriteFrame==='death-kneel'?58:33):frame==='fall'?35:height
+  const rigged=key==='hero'&&adventurers.includes(name)
   const width=renderedHeight*sourceWidth/sourceHeight
   const heading=Math.cos(direction*Math.PI/4)
   const facing=heading<-.2?-1:1
@@ -189,31 +199,15 @@ export class PortraitSprites {
   const lunge=pose==='attack'?facing*stroke*12:pose==='hurt'?-facing*recoil*6:step*1.2
   const angle=pose==='dead'?-facing*fall*77:pose==='attack'?facing*stroke*15:pose==='hurt'?-facing*recoil*12:step*2.1
   const narrow=stage?1:direction===2||direction===6?.86:direction===0||direction===4?.94:1
-  const walk=!authored&&key==='hero'&&moving&&adventurers.includes(name)
-  const cut=Math.round(sourceHeight*.80)
-  const split=Math.round(sourceWidth*.51)
   const depth=1+y/2000
   image.setFrame(spriteFrame).setVisible(true).setDepth(depth).setFlipX(!nativeFacing&&facing<0).setAngle(authored?0:angle)
    .setPosition(x+(stage||knightSet?0:lunge),y+(stage||knightSet?0:rise)).setDisplaySize(width*narrow,renderedHeight*(stage?1:stretch)+(stage?0:Math.abs(step)*.9))
    .setAlpha(pose==='dead'?.72:1)
-  if(walk){
-   const atlas=image.texture
-   if(!atlas.has('upper')){
-    atlas.add('upper',0,0,0,sourceWidth,cut+7)
-    atlas.add('foot-left',0,0,cut,split,sourceHeight-cut)
-    atlas.add('foot-right',0,split,cut,sourceWidth-split,sourceHeight-cut)
-   }
-   const scaleX=width*narrow/sourceWidth, scaleY=height/sourceHeight
-   image.setFrame('upper').setDisplaySize(width*narrow,(cut+7)*scaleY).setY(y+rise-(sourceHeight-cut-7)*scaleY)
-   const sizes=[split,sourceWidth-split]
-   for(const leg of [0,1]){
-    const frame=leg===0?'foot-left':'foot-right', side=leg===0?-1:1
-    const foot=this.feet[leg]??(this.feet[leg]=this.scene.add.image(x,y,texture,spriteFrame).setOrigin(.5,1))
-    const swing=step*side
-    foot.setTexture(texture,frame).setVisible(true).setFlipX(facing<0).setDepth(depth-.0001)
-     .setDisplaySize(sizes[leg]*scaleX,(sourceHeight-cut)*scaleY)
-     .setPosition(x+lunge+facing*(side*width*narrow*.25+swing*1.7),y+rise-Math.max(0,swing)*2.5)
-   }
-  }
+  if(rigged){
+   const mesh=this.mesh.update(source,image.flipX,adventurers.indexOf(name),pose,direction,elapsed,actionDuration,gait)
+   this.bodySize={width:width*narrow,height:renderedHeight}
+   if(mesh)image.setTexture(mesh.key).setOrigin(.5,.5+.5/meshPadding).setPosition(x,y)
+    .setDisplaySize(this.bodySize.width*meshPadding,renderedHeight*meshPadding).setAngle(0)
+  }else image.setOrigin(.5,1)
  }
 }

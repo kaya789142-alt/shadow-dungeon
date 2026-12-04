@@ -1,3 +1,4 @@
+import {rangerSets,rangerAtlases,showcaseGearSlots} from './showcase'
 import { paintSteelContact } from './remaster-combat'
 import { LandscapeLight } from './remaster-light'
 import { isRemastered, remasterAtlases, remasterGround, remasterProps, riverCrossing, riverEdge } from './remaster-terrain'
@@ -108,7 +109,7 @@ export class World extends Phaser.Scene {
    this.scene.pause()
    return
   }
-  this.assetCount=artKeys.length+4+motionKeys.length+sampleActors.length+sampleGround.length+performanceAtlases.length+remasterAtlases.length+remasterGround.length+remasterProps.length
+  this.assetCount=artKeys.length+4+motionKeys.length+sampleActors.length+sampleGround.length+performanceAtlases.length+remasterAtlases.length+remasterGround.length+remasterProps.length+rangerSets.length*showcaseGearSlots.length+rangerAtlases.length
   this.viewportNode=document.querySelector<HTMLElement>('#game')!
   this.viewportNode.dataset.art=String(this.assetCount)
   this.graphics=this.add.graphics()

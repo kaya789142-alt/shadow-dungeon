@@ -1,0 +1,75 @@
+import assert from 'node:assert/strict'
+import {mkdir} from 'node:fs/promises'
+import {chromium,devices} from 'playwright'
+
+const folder=process.env.SHADOW_EVIDENCE_DIR
+if(folder)await mkdir(folder,{recursive:true})
+const browser=await chromium.launch({executablePath:process.env.SHADOW_CHROMIUM})
+const formal='shadow-dungeon.v1'
+const archive='shadow-dungeon.character.verification'
+const sample='shadow-dungeon.showcase-v6.v1'
+try{
+ const context=await browser.newContext({
+  ...devices['iPad Pro 11 landscape'],
+  ...(folder?{recordVideo:{dir:folder,size:{width:1194,height:834}}}:{})
+ })
+ await context.addInitScript(({formal,archive})=>{
+  for(const key of [formal,archive])if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify({name:'正式版保留',gold:97486}))
+ },{formal,archive})
+ const page=await context.newPage()
+ const failed=[]
+ page.on('pageerror',error=>failed.push(error.message))
+ page.on('response',response=>{if(!response.ok()&&response.url().includes('art-showcase'))failed.push(response.url())})
+ const read=()=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)),sample)
+ const button=(name)=>page.getByRole('button',{name,exact:true})
+ const shot=async name=>{if(folder)await page.screenshot({path:folder+'/'+name+'.png',scale:'css'})}
+ await page.goto(process.env.SHADOW_TEST_URL??'http://localhost:5173/')
+ await button('妖精森林試玩').tap()
+ const dialog=page.getByRole('dialog',{name:'裝備欄'})
+ await dialog.waitFor()
+ await page.locator('.ranger-wear[src*="woodland"]').first().waitFor({state:'visible'})
+ await shot('woodland')
+ await dialog.getByRole('button',{name:'換上月鋼巡弓'}).tap()
+ assert.equal(Object.values((await read()).worn).filter(gear=>gear.grade===2).length,6)
+ assert.equal(await page.locator('.ranger-wear[src*="moonsteel"]').count(),6)
+ await page.waitForFunction(()=>[...document.querySelectorAll('.ranger-wear')].every(image=>image.complete&&image.naturalWidth>0))
+ await shot('moonsteel')
+ await page.keyboard.press('Escape')
+ const game=page.locator('#game')
+ const angles=[['d'],['d','s'],['s'],['a','s'],['a'],['a','w'],['w'],['d','w']]
+ for(const [direction,keys] of angles.entries()){
+  for(const k of keys)await page.keyboard.down(k)
+  for(const frame of [direction*2,direction*2+1])await page.waitForFunction(i=>document.querySelector('#game').dataset.pose==='ranger-gait:'+i,frame)
+  for(const k of keys)await page.keyboard.up(k)
+ }
+ await shot('trail')
+ await page.keyboard.press('4')
+ await page.waitForFunction(()=>/^ranger-actions:[567]$/.test(document.querySelector('#game').dataset.pose))
+ await page.waitForFunction(()=>document.querySelector('#game').dataset.motion==='idle')
+ await button('普通攻擊').tap()
+ await page.waitForFunction(()=>document.querySelector('#game').dataset.pose==='ranger-actions:3')
+ await shot('release')
+ await page.waitForFunction(key=>JSON.parse(localStorage.getItem(key)).stats.kill>0,sample)
+ const before=(await read()).gold
+ await button('拾取戰利品').tap()
+ await page.waitForFunction(({key,before})=>JSON.parse(localStorage.getItem(key)).gold>before,{key:sample,before})
+ await shot('loot')
+ const fps=await page.evaluate(()=>new Promise(resolve=>{
+  const start=performance.now()
+  let count=0
+  const sample=now=>{
+   if(now-start>=2500){resolve(Math.round(count*1000/(now-start)));return}
+   count++;requestAnimationFrame(sample)
+  }
+  requestAnimationFrame(sample)
+ }))
+ assert.equal(await game.getAttribute('data-kit').then(value=>value?.split(',').includes('0')),true)
+ await page.reload()
+ const local=await page.evaluate(({sample,formal,archive})=>[sample,formal,archive].map(key=>JSON.parse(localStorage.getItem(key))),{sample,formal,archive})
+ assert.equal(local[0].job,1)
+ assert.ok(local[0].gold>before)
+ for(const record of local.slice(1))assert.deepEqual(record,{name:'正式版保留',gold:97486})
+ assert.deepEqual(failed,[])
+ console.log('兩套六件裝備、八方向 16 格、施法、放箭、擊殺、手動拾取、重新讀檔與正式角色隔離通過。橫向 Chromium 短測 '+fps+' FPS。')
+ await context.close()
+}finally{await browser.close()}

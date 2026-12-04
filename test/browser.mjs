@@ -4,7 +4,7 @@ import { chromium, devices } from 'playwright'
 const base=process.env.SHADOW_TEST_URL??'http://localhost:5173/'
 const executablePath=process.env.SHADOW_CHROMIUM
 const browser=await chromium.launch({executablePath})
-const key='shadow-dungeon.v1'
+const key=process.env.SHADOW_SAVE_KEY??'shadow-dungeon.showcase-v6.v1'
 const button=(page,name)=>page.getByRole('button',{name,exact:true})
 const read=page=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)),key)
 const waitSave=(page,expression)=>page.waitForFunction(([key,expression])=>{

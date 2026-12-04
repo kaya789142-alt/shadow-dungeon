@@ -1,3 +1,4 @@
+import {rangerBowMount} from './ranger-sockets'
 import {rangerArt,rangerAtlases,rangerSets,rangerTexture,showcaseGearSlots} from './showcase'
 import { growthFrames, preloadRemaster, remasterAtlases, remasterGround, remasterProps } from './remaster-terrain'
 import { HeroMesh, meshPadding, rangerFrame } from './hero-mesh'
@@ -105,10 +106,10 @@ export class PortraitSprites {
    if(rear&&[2,3,4,7,8,9].includes(part.slot))continue
    const ranged=job===1?rangerTexture(part.slot,part.gear.grade):undefined
    const rest=resting.find(item=>item.slot===part.slot)??part
-   const grip=direction===2||direction===6?.53:direction>=3&&direction<=5?.26:.74
-   const x=ranged&&part.slot===0?Phaser.Math.Linear(grip,grip+(grip-.5)*.28,blend):Phaser.Math.Linear(rest.x,part.x,blend)
+   const mount=ranged&&part.slot===0?rangerBowMount(body.texture.key,Number(body.frame.name),direction):undefined
+   const x=mount?.[0]??Phaser.Math.Linear(rest.x,part.x,blend)
    const shieldRaise=pose==='block'&&part.slot===1?Math.sin(Math.min(1,this.heroPoseAge/.29)*Math.PI)*.10:0
-   const y=ranged&&part.slot===0?Phaser.Math.Linear(.59,.46,blend):Phaser.Math.Linear(rest.y,part.y,blend)-shieldRaise
+   const y=mount?.[1]??(Phaser.Math.Linear(rest.y,part.y,blend)-shieldRaise)
    const [px,py]=job===1?[x,y]:this.mesh.map(x,y)
    const [tx,ty]=job===1?[x,y-.12]:this.mesh.map(x,y-.12)
    const dx=(px-.5)*this.bodySize.width
@@ -126,8 +127,8 @@ export class PortraitSprites {
    image.setOrigin(part.slot===0&&!ranged?.22:.5,part.slot===0&&!ranged?.78:.5)
    image.setPosition(body.x+dx*cosine-dy*sine,body.y+dx*sine+dy*cosine)
     .setVisible(true).setDisplaySize(width,height).setFlipX(direction>=3&&direction<=5)
-    .setRotation(angle+Phaser.Math.DegToRad(ranged&&part.slot===0?6*(grip-.5)*blend:Phaser.Math.Linear(rest.rotate,part.rotate,blend))*mirror-turn)
-    .setDepth(body.depth+(part.rear||rear?-.00016:.0001+part.slot*.000006))
+    .setRotation(angle+Phaser.Math.DegToRad(mount?.[2]??Phaser.Math.Linear(rest.rotate,part.rotate,blend))*(mount?1:mirror)-turn)
+    .setDepth(body.depth+(part.rear||rear&&!mount?-.00016:.0001+part.slot*.000006))
    this.drawn.add(key);slots.push(part.slot)
   }
   return slots
@@ -213,7 +214,7 @@ export class PortraitSprites {
   const rise=pose==='cast'?-stroke*7:moving?-Math.abs(step)*2.2:swell
   const lunge=pose==='attack'?facing*stroke*12:pose==='hurt'?-facing*recoil*6:step*1.2
   const angle=pose==='dead'?-facing*fall*77:pose==='attack'?facing*stroke*15:pose==='hurt'?-facing*recoil*12:step*2.1
-  const narrow=stage?1:direction===2||direction===6?.86:direction===0||direction===4?.94:1
+  const narrow=ranger||stage?1:direction===2||direction===6?.86:direction===0||direction===4?.94:1
   const depth=1+y/2000
   image.setFrame(spriteFrame).setVisible(true).setDepth(depth).setFlipX(!nativeFacing&&facing<0).setAngle(authored?0:angle)
    .setPosition(x+(ranger||stage||knightSet?0:lunge),y+(ranger||stage||knightSet?0:rise)).setDisplaySize(width*narrow,renderedHeight*(ranger||stage?1:stretch)+(ranger||stage?0:Math.abs(step)*.9))

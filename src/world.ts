@@ -1,3 +1,4 @@
+import {rangerBowMount,rangerRelease,rangerReleaseFrame} from './ranger-sockets'
 import {rangerSets,rangerAtlases,showcaseGearSlots} from './showcase'
 import { paintSteelContact } from './remaster-combat'
 import { LandscapeLight } from './remaster-light'
@@ -442,9 +443,11 @@ export class World extends Phaser.Scene {
   const projectile=style!=='slash'
   const magic=this.hero.job===2,power=magic?stats.magic:stats.attack
   this.setPose(!projectile&&this.alternateSwing?'combo':'attack',attackDuration(projectile))
-  this.scheduleAction(meleeContact,()=>{
+  this.scheduleAction(style==='arrow'?rangerRelease:meleeContact,()=>{
    if(mob.hp<=0||dist(this.hero,mob)>job.range+8||!this.line(this.hero,mob))return
-   this.burst(mob,job.color,50,this.hero,style,style==='arrow'?mob:undefined)
+   const [x,y]=rangerBowMount('ranger-actions',rangerReleaseFrame,this.heading)
+   const source=style==='arrow'&&!this.morph?{x:this.hero.x+(x-.5)*91,y:this.hero.y+(y-1)*91}:this.hero
+   this.burst(mob,job.color,50,source,style,style==='arrow'?mob:undefined)
    sound(style==='arrow'?'arrow':style==='spell'?'magic':'hit')
    if(projectile)this.scheduleAction(flightToContact,()=>{
     if(this.hit(mob,power,magic)&&style==='arrow')this.burst(mob,0xe5c28b,35,this.hero,'arrow-impact')
@@ -1131,7 +1134,7 @@ export class World extends Phaser.Scene {
      const target=effect.target??effect
      const phase=t/.63, direction=angle(effect.source,target)
      const x=Phaser.Math.Linear(effect.source.x,target.x,phase)
-     const y=Phaser.Math.Linear(effect.source.y,target.y,phase)-24-Math.sin(phase*Math.PI)*11
+     const y=Phaser.Math.Linear(effect.source.y,target.y-24,phase)-Math.sin(phase*Math.PI)*11
      const dx=Math.cos(direction),dy=Math.sin(direction)
      this.battleEffects.lineStyle(4,0xb3dd9f,.23).lineBetween(x-dx*32,y-dy*32,x,y)
      this.battleEffects.lineStyle(1.5,0xffe5ad,.98).lineBetween(x-dx*18,y-dy*18,x,y)

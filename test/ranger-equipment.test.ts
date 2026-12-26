@@ -37,3 +37,12 @@ test('all sixteen action bow anchors are bounded and west-facing mirroring is sy
  assert.equal(rangerRelease,.14)
  assert.equal(rangerReleaseFrame,3)
 })
+
+
+test('invalid transitional sprite frame and direction never crash the doll renderer',()=>{
+ for(const [frame,direction] of [[-1,0],[Number.NaN,0],[0,-1],[0,8],[0,Number.NaN]]){
+  const mount=rangerBowMount('ranger-gait',frame,direction)
+  assert.ok(mount.every(Number.isFinite))
+  assert.ok(mount[0]>0&&mount[0]<1&&mount[1]>0&&mount[1]<1)
+ }
+})

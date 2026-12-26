@@ -23,7 +23,7 @@ concurrency:
 jobs:
   build-and-verify:
     name: TypeScript、單元、建置與紙娃娃整合
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4

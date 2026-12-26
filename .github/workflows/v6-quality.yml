@@ -1,0 +1,71 @@
+name: V6.0 開發驗收（不部署）
+on:
+  push:
+    branches:
+      - 'feat/v6-game-completion-*'
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'src/**'
+      - 'test/**'
+      - 'package*.json'
+      - '.github/workflows/v6-quality.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: v6-quality-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-verify:
+    name: TypeScript、單元、建置與紙娃娃整合
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - name: 固定版本與相依套件
+        run: |
+          node --version
+          npm --version
+          git rev-parse HEAD
+          npm ci
+      - name: TypeScript 靜態檢查
+        run: npm run check
+      - name: 單元與存檔回歸測試
+        run: npm test
+      - name: 正式建置（不部署）
+        run: npm run build
+      - name: 安裝 Chromium 瀏覽器測試環境
+        run: npx playwright install --with-deps chromium
+      - name: 啟動隔離的本地試玩伺服器
+        run: |
+          npm run preview -- --host 127.0.0.1 --port 4173 > "${RUNNER_TEMP}/shadow-preview.log" 2>&1 &
+          for attempt in $(seq 1 40); do
+            if curl --fail --silent http://127.0.0.1:4173/ > /dev/null; then exit 0; fi
+            sleep 2
+          done
+          cat "${RUNNER_TEMP}/shadow-preview.log"
+          exit 1
+      - name: 紙娃娃換裝、戰鬥、拾取、存檔隔離整合測試
+        run: npm run test:showcase
+        env:
+          SHADOW_TEST_URL: http://127.0.0.1:4173/
+          SHADOW_EVIDENCE_DIR: ${{ runner.temp }}/v6-evidence
+      - name: 保存可追溯的截圖、影片及紀錄
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v6-quality-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/v6-evidence/**
+            ${{ runner.temp }}/shadow-preview.log
+          if-no-files-found: warn
+          retention-days: 14

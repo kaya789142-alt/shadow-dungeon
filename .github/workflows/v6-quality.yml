@@ -43,6 +43,14 @@ jobs:
         run: npm test
       - name: 正式建置（不部署）
         run: npm run build
+      - name: 保存固定 Commit 的獨立部署建置成果
+        uses: actions/upload-artifact@v4
+        with:
+          name: v6-playable-${{ github.run_id }}
+          path: dist/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
       - name: 安裝 Chromium 瀏覽器測試環境
         run: npx playwright install --with-deps chromium
       - name: 啟動隔離的本地試玩伺服器

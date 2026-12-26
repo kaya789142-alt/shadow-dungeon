@@ -72,7 +72,9 @@ try{
  await page.getByLabel('畫質').selectOption('ultra')
  assert.ok(await size(page)>1.4)
  assert.equal(await page.locator('#app').getAttribute('data-text-size'),'large')
- const title=await page.getByText('暗影地下城 V5.0',{exact:true}).last()
+ const release=await (await page.request.get(new URL('release.json',base).href)).json()
+ assert.equal(release.version,'6.0.0')
+ const title=page.getByText('暗影地下城 V'+release.version.replace(/\.0$/,''),{exact:true}).last()
  await title.scrollIntoViewIfNeeded()
  assert.ok(await title.isVisible())
  await button(page,'關閉視窗').tap()
@@ -103,7 +105,7 @@ try{
  for(const [zone,x,y,clip] of [[3,177,540,'graveyard'],[6,177,540,'dungeon'],[12,1110,590,'boss']]){
   await button(page,'暗影地下城首頁').tap()
   await page.evaluate(({zone,x,y})=>{
-   const key='shadow-dungeon.v1'
+   const key='shadow-dungeon.showcase-v6.v1'
    const hero=JSON.parse(localStorage.getItem(key))
    Object.assign(hero,{zone,x,y,level:50,hp:450,mp:240})
    localStorage.setItem(key,JSON.stringify(hero))
@@ -115,13 +117,13 @@ try{
  }
  assert.deepEqual(errors,[])
  const failed=await browser.newContext({serviceWorkers:'block'})
- const existing=await page.evaluate(()=>localStorage.getItem('shadow-dungeon.v1'))
- await failed.addInitScript(save=>localStorage.setItem('shadow-dungeon.v1',save),existing)
+ const existing=await page.evaluate(()=>localStorage.getItem('shadow-dungeon.showcase-v6.v1'))
+ await failed.addInitScript(save=>localStorage.setItem('shadow-dungeon.showcase-v6.v1',save),existing)
  const failedPage=await failed.newPage()
  await failedPage.route('**/art-v22/knight.webp',route=>route.fulfill({status:404}))
  await failedPage.goto(base)
  await failedPage.getByRole('heading',{name:'資源載入失敗'}).waitFor()
- assert.equal(await failedPage.evaluate(()=>localStorage.getItem('shadow-dungeon.v1')),existing)
+ assert.equal(await failedPage.evaluate(()=>localStorage.getItem('shadow-dungeon.showcase-v6.v1')),existing)
  await failed.close()
 
  console.log('iPad 模擬：Retina、大字體、全螢幕、NPC 觸控、首頁／村莊／森林／墓園／地下城／戰鬥／魔王配樂')

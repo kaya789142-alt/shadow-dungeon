@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { chromium, devices } from 'playwright'
 
 const base=process.env.SHADOW_TEST_URL??'http://localhost:5173/'
-const key='shadow-dungeon.v1'
+const key='shadow-dungeon.showcase-v6.v1'
 const browser=await chromium.launch({executablePath:process.env.SHADOW_CHROMIUM})
 const {defaultBrowserType,...tablet}=devices['iPad Pro 11 landscape']
 try{

@@ -1,5 +1,5 @@
 import type Phaser from 'phaser'
-import { onRoad, onVerticalRoad, regionHeight, regionWidth, roadX, roadY } from './overworld'
+import { onVerticalRoad, regionHeight, regionWidth, roadX, roadY } from './overworld.ts'
 
 const width=regionWidth,height=regionHeight
 const masksWidth=375,masksHeight=256
@@ -9,7 +9,7 @@ const noise=(x:number,y:number)=>Math.sin(x*.038+Math.sin(y*.037))*4.4+Math.sin(
 export const sampleRegions=[0,1]
 export const isRemastered=(zone:number)=>sampleRegions.includes(zone)
 export const remasterGround=['moss','trail','stone','water']
-export const remasterProps=['inn','chapel','forge','stall','well','gate','beech','fir','watchpost','rocks','fallen','ferns']
+export const remasterProps=['inn','chapel','forge','stall','well','gate','beech','fir','watchpost','rocks','fallen','ferns','bridge','oak-variant']
 export const growthFrames=['idle','stride','pass','windup','strike','fall']
 export const remasterAtlases=['run','sprint','guard','cast','hurt','fall','growth']
 export function preloadRemaster(scene:Phaser.Scene){
@@ -27,8 +27,9 @@ function horizontalTrailY(x:number,zone:number){
  return roadY+(zone===1?Math.sin(x*.008)*29:Math.sin(x*.011)*12)*smooth((rim-100)/138)
 }
 function roadway(x:number,y:number,zone:number){
- if(Math.min(x,width-x)<106)return onRoad(y)?-6:7
- const d=Math.abs(y-horizontalTrailY(x,zone))-(zone===0?39:28)
+ const rim=Math.min(x,width-x)
+ const roadWidth=33+((zone===0?39:28)-33)*smooth((rim-12)/160)
+ const d=Math.abs(y-horizontalTrailY(x,zone))-roadWidth
  if(zone===0&&y<roadY){
   return Math.min(d,Math.abs(x-roadX-10*Math.sin(y/55))-27)
  }
@@ -39,8 +40,9 @@ function plazaShape(x:number,y:number){
  return (Math.hypot((x-781)/1.48,y-526)-122)+noise(x,y)*.88
 }
 export function terrainWeights(x:number,y:number,zone:number){
- const d=roadway(x,y,zone)+noise(x,y)
- const plaza=zone===0?Math.max(smooth((16-plazaShape(x,y))/32),smooth((7-d)/18)):0
+ const d=roadway(x,y,zone)+noise(x+zone*width,y)
+ // Stone road gives way gradually to the shared woodland trail before the eastern boundary.
+ const plaza=zone===0?Math.max(smooth((16-plazaShape(x,y))/32),smooth((7-d)/18))*smooth((width-x)/210):0
  const trail=smooth((19-d)/31)*(1-plaza)
  const river=zone===1?smooth((8-riverEdge(x,y))/18):0
  return [trail,plaza,river]
@@ -86,21 +88,16 @@ export function paintRemasterGround(scene:Phaser.Scene,c:CanvasRenderingContext2
  }
  if(zone===1){
   const y=horizontalTrailY(riverCenter(roadY),1),center=riverCenter(y)
-  c.save();c.translate(center,y)
-  c.fillStyle='#171617aa';c.fillRect(-64,-32,132,69)
-  c.fillStyle='#514439';c.fillRect(-65,-30,130,60)
-  for(let plank=0;plank<16;plank++){
-   const x=-64+plank*8
-   const tint=plank%3===0?'#9b8565':plank%3===1?'#75624c':'#826f58'
-   c.fillStyle=tint;c.fillRect(x,-28,7,56)
-   c.fillStyle='#c2a98455';c.fillRect(x,-25,1,49)
-   c.fillStyle='#292624';c.fillRect(x+2,-24,2,2);c.fillRect(x+2,23,2,2)
-  }
-  c.fillStyle='#291f1c';c.fillRect(-66,-30,132,4);c.fillRect(-66,27,132,4)
-  c.restore()
+  const bridge=texture('bridge')
+  // The original collision corridor stays unchanged; the actual hand-painted deck spans it.
+  const w=154,h=w*bridge.naturalHeight/bridge.naturalWidth
+  c.drawImage(bridge,center-w/2,y-h*.54,w,h)
  }
- const breakLight=c.createRadialGradient(zone===0?760:435,480,25,zone===0?760:435,480,870)
- breakLight.addColorStop(0,'rgba(255,220,155,.08)');breakLight.addColorStop(1,'rgba(9,18,25,.25)')
+ // An identical ambient base on both regions removes the rectangular lighting seam.
+ c.fillStyle='rgba(9,18,25,.16)';c.fillRect(0,0,width,height)
+ const lightX=zone===0?760:435, radius=zone===0?590:380
+ const breakLight=c.createRadialGradient(lightX,480,25,lightX,480,radius)
+ breakLight.addColorStop(0,'rgba(255,220,155,.12)');breakLight.addColorStop(1,'rgba(255,220,155,0)')
  c.fillStyle=breakLight;c.fillRect(0,0,width,height)
  c.restore()
 }
@@ -114,7 +111,6 @@ const village:Scenery[]=[
  {name:'stall',x:1002,y:662,size:121,collision:21,flip:true,layer:true},
  {name:'well',x:774,y:513,size:92,collision:33,layer:true},
  {name:'gate',x:112,y:536,size:149,collision:0,layer:true},
- {name:'gate',x:1374,y:535,size:143,collision:0,flip:true,layer:true},
  {name:'fir',x:364,y:491,size:178,collision:19,layer:true},
  {name:'beech',x:306,y:755,size:175,collision:19,layer:true},
  {name:'beech',x:1160,y:661,size:190,collision:18,layer:true},
@@ -140,7 +136,9 @@ function woodland(random:()=>number){
   const tree=random()<stand
   const name=tree?(random()<.52?'fir':'beech'):random()<.58?'ferns':random()<.7?'rocks':'fallen'
   const size=tree?94+random()*89:name==='ferns'?28+random()*16:39+random()*36
-  values.push({name,x,y,size,collision:tree?10+size*.052:name==='ferns'?0:13,flip:random()>.5,layer:name!=='ferns'})
+  // Change the species, never the seeded ground position or collision footprint.
+  const species=tree&&Math.sin(x*12.9898+y*78.233)>0.18?'oak-variant':name
+  values.push({name:species,x,y,size,collision:tree?10+size*.052:name==='ferns'?0:13,flip:random()>.5,layer:name!=='ferns'})
  }
  return values
 }

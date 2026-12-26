@@ -67,6 +67,11 @@ jobs:
         env:
           SHADOW_TEST_URL: http://127.0.0.1:4173/
           SHADOW_EVIDENCE_DIR: ${{ runner.temp }}/v6-evidence
+      - name: 原創森林素材及三固定場景畫面驗證
+        run: node test/visual-remaster.mjs
+        env:
+          SHADOW_TEST_URL: http://127.0.0.1:4173/
+          SHADOW_EVIDENCE_DIR: ${{ runner.temp }}/v6-evidence
       - name: 既有五組瀏覽器與功能回歸測試
         run: |
           failed=0

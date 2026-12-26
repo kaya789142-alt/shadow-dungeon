@@ -43,6 +43,8 @@ jobs:
         run: npm test
       - name: 正式建置（不部署）
         run: npm run build
+      - name: 私人託管站 Service Worker 導向安全回歸
+        run: node test/hosted-worker.mjs
       - name: 保存固定 Commit 的獨立部署建置成果
         uses: actions/upload-artifact@v4
         with:

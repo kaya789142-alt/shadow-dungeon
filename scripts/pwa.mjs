@@ -21,6 +21,17 @@ const files=${JSON.stringify(files)}
 const precached=new Set(files.map(file=>new URL(file,scope).href))
 const older=async()=>(await caches.keys()).filter(key=>key.startsWith(family)&&key!==current)
 
+// Private hosted app Pages may redirect /index.html and sign-in requests.
+// WebKit rejects redirected responses returned by a service worker for navigations.
+// Keep the update handshake, but let the browser handle all network requests and auth.
+// This does not clear localStorage or other existing player data.
+if(self.location.hostname.endsWith('.chatgpt.site')){
+ self.addEventListener('install',event=>event.waitUntil(self.skipWaiting()))
+ self.addEventListener('activate',event=>event.waitUntil(self.clients.claim()))
+ self.addEventListener('message',event=>{
+  if(event.data==='shadow-build')event.ports[0]?.postMessage(release)
+ })
+}else{
 self.addEventListener('install',event=>{
  event.waitUntil((async()=>{
   const cache=await caches.open(current)
@@ -93,5 +104,6 @@ self.addEventListener('fetch',event=>{
   })())
  }
 })
+}
 `
 await writeFile(new URL('sw.js',output),worker)

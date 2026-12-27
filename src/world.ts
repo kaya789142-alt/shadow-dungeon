@@ -1,3 +1,4 @@
+import {bossRewardDrops} from './boss-loot.js'
 import {markMonsterDrop,pruneGroundDrops} from './loot-lifetime.js'
 import {skillStats} from './skill-tree.js'
 import {rangerBowMount,rangerRelease,rangerReleaseFrame} from './ranger-sockets'
@@ -13,7 +14,7 @@ import { daylight, guardedDamage, trapState } from './epic'
 import Phaser from 'phaser'
 import { chest, drawWorld, entry, exit, HEIGHT, npcPoints, refuge, rng, secret, WIDTH } from './art'
 import type { Obstacle, Pose } from './art'
-import { allMonsters, elements, jobElements, jobs, morphs, pets, qualityColors, gearName, materialNames, quests, relicForZone, rules, safeZone, vendors, zoneRoutes, zones } from './data'
+import { allMonsters, elements, jobElements, jobs, morphs, pets, quality, qualityColors, gearName, materialNames, quests, relicForZone, rules, safeZone, vendors, zoneRoutes, zones } from './data'
 import type { Gear, Material } from './data'
 import { attributes, giveXp, makeGear, makeRelic, qualityRoll, record, rollover, spawn } from './model'
 import type { Hero } from './model'
@@ -562,6 +563,17 @@ export class World extends Phaser.Scene {
    this.callbacks.message(def.id===27?'黑暗魔王已敗退，古老封印重獲安寧。':'已擊敗 '+def.name,'gold')
   }
   this.reward(Math.round((21+def.level*6)*(def.rank==='世界魔王'?14:def.boss?7:def.rank==='精英'?1.8:1)))
+  if(def.boss){
+   const drops=bossRewardDrops(def,hero.job,mob,makeGear,makeRelic,relicForZone,Math.random,Date.now(),{width:WIDTH,height:HEIGHT})
+   this.loot.push(...drops)
+   const gear=drops.flatMap(drop=>drop.gear?[drop.gear]:[])
+   const best=Math.max(...gear.map(item=>item.grade))
+   sound('loot')
+   this.callbacks.message(def.name+' · '+gear.length+' 件高階裝備 · 最高 '+quality[best]+'！','gold')
+   this.burst(mob,colorNumber(qualityColors[best]),91)
+   this.callbacks.refresh()
+   return
+  }
   const roll=Math.random()
   const [shard,red,armor,weapon]=rules.materialCuts
   const material:Material=def.boss?'bless':roll<rules.book?'book':roll<shard?'shard':roll<red?'red':roll<armor?'armor':roll<weapon?'weapon':'blue'
@@ -1151,4 +1163,5 @@ export class World extends Phaser.Scene {
   }
  }
 }
+
 

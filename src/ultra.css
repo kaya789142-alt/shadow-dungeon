@@ -26,7 +26,7 @@
 #app .dialog:has(.ranger-kit-portrait) .doll{grid-template-columns:minmax(0,1fr) minmax(0,1.22fr) minmax(0,1fr);gap:7px}
 #app .dialog:has(.ranger-kit-portrait) .doll-slot{font-size:clamp(12px,1.3vw,15px)}
 #app .dialog:has(.ranger-doll){max-height:85%}
-#app .brand small::after{content:" · ULTRA 014";color:#edc48b}
+#app .brand small::after{content:" · ULTRA 015";color:#edc48b}
 
 #app .ranger-doll .ranger-wear-stack{display:none} /* Guard against a legacy layered portrait. */
 #app .ranger-reference-note{display:block;color:#c9b898;font-size:12px;line-height:1.4;margin-top:3px}
@@ -88,3 +88,4 @@
 
 
 #app .region-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:8px 0 12px}#app .region-tabs button{min-height:44px;border:1px solid #8a765266;background:#1f2420;color:#e2d8c6;border-radius:4px;font:inherit;font-size:13px;line-height:1.2;padding:5px 3px;white-space:normal}#app .region-tabs button small{display:block;color:#c5b38a;font-size:11px;margin-top:3px}#app .region-tabs button.selected{border-color:#dcb775;background:#493b27;color:#fff1cf}#app .map-modal .panel-body{overscroll-behavior:contain;overflow:auto;min-height:0} @media(max-width:680px){#app .region-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}}
+

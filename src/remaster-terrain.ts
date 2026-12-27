@@ -1,12 +1,13 @@
 import type Phaser from 'phaser'
-import { onVerticalRoad, regionHeight, regionWidth, roadX, roadY } from './overworld.ts'
+import {remasteredZones,mapOffset,campClearing,campScenery} from './map-detail.js'
+import { regionHeight, regionWidth, roadX, roadY } from './overworld.ts'
 
 const width=regionWidth,height=regionHeight
 const masksWidth=375,masksHeight=256
 const clamp=(value:number)=>Math.max(0,Math.min(1,value))
 const smooth=(value:number)=>{const t=clamp(value);return t*t*(3-2*t)}
 const noise=(x:number,y:number)=>Math.sin(x*.038+Math.sin(y*.037))*4.4+Math.sin(y*.091+x*.077)*2
-export const sampleRegions=[0,1]
+export const sampleRegions=remasteredZones
 export const isRemastered=(zone:number)=>sampleRegions.includes(zone)
 export const remasterGround=['moss','trail','stone','water']
 export const remasterProps=['inn','chapel','forge','stall','well','gate','beech','fir','watchpost','rocks','fallen','ferns','bridge','oak-variant']
@@ -30,20 +31,21 @@ function roadway(x:number,y:number,zone:number){
  const rim=Math.min(x,width-x)
  const roadWidth=33+((zone===0?39:28)-33)*smooth((rim-12)/160)
  const d=Math.abs(y-horizontalTrailY(x,zone))-roadWidth
- if(zone===0&&y<roadY){
-  return Math.min(d,Math.abs(x-roadX-10*Math.sin(y/55))-27)
+ if(y<roadY){
+  const bend=10*Math.sin(y/55)*smooth(y/160)
+  return Math.min(d,Math.abs(x-roadX-bend)-33)
  }
- if(zone===1&&onVerticalRoad(x)&&Math.min(y,height-y)<116)return Math.min(d,-3)
  return d
 }
 function plazaShape(x:number,y:number){
  return (Math.hypot((x-781)/1.48,y-526)-122)+noise(x,y)*.88
 }
 export function terrainWeights(x:number,y:number,zone:number){
- const d=roadway(x,y,zone)+noise(x+zone*width,y)
+ const offset=mapOffset(zone,width,height)
+ const d=roadway(x,y,zone)+noise(x+offset.x,y+offset.y)
  // Stone road gives way gradually to the shared woodland trail before the eastern boundary.
  const plaza=zone===0?Math.max(smooth((16-plazaShape(x,y))/32),smooth((7-d)/18))*smooth((width-x)/210):0
- const trail=smooth((19-d)/31)*(1-plaza)
+ const trail=Math.max(smooth((19-d)/31),zone===2?campClearing(x,y):0)*(1-plaza)
  const river=zone===1?smooth((8-riverEdge(x,y))/18):0
  return [trail,plaza,river]
 }
@@ -73,7 +75,7 @@ export function paintRemasterGround(scene:Phaser.Scene,c:CanvasRenderingContext2
  const pattern=(ctx:CanvasRenderingContext2D,name:string,scale:number)=>{
   const fill=ctx.createPattern(texture(name),'repeat')
   if(!fill)return
-  fill.setTransform(new DOMMatrix().translate(-zone*width,0).scale(scale,scale))
+  fill.setTransform(new DOMMatrix().translate(-mapOffset(zone,width,height).x,-mapOffset(zone,width,height).y).scale(scale,scale))
   ctx.fillStyle=fill;ctx.fillRect(0,0,width,height)
  }
  c.save()
@@ -95,7 +97,7 @@ export function paintRemasterGround(scene:Phaser.Scene,c:CanvasRenderingContext2
  }
  // An identical ambient base on both regions removes the rectangular lighting seam.
  c.fillStyle='rgba(9,18,25,.09)';c.fillRect(0,0,width,height)
- const lightX=zone===0?760:435, radius=zone===0?590:380
+ const lightX=zone===0?760:zone===2?825:435, radius=zone===0?590:380
  const breakLight=c.createRadialGradient(lightX,480,25,lightX,480,radius)
  breakLight.addColorStop(0,'rgba(255,220,155,.19)');breakLight.addColorStop(1,'rgba(255,220,155,0)')
  c.fillStyle=breakLight;c.fillRect(0,0,width,height)
@@ -158,7 +160,7 @@ export function drawRemasteredLandscape(scene:Phaser.Scene,zone:number,random:()
    c.restore()
   }
  }
- const props=zone===0?village:woodland(random)
+ const props=zone===0?village:zone===2?campScenery(random):woodland(random)
  const foreground:{x:number;y:number;sprite:Phaser.GameObjects.Image}[]=[]
  const obstacles:{x:number;y:number;r:number}[]=[]
  const silhouettes=new Map<string,HTMLCanvasElement>()

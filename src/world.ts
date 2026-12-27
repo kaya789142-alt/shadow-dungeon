@@ -599,10 +599,11 @@ export class World extends Phaser.Scene {
    this.lastFullWarning=this.clock
    this.callbacks.message('背包已滿，裝備留在地面','warn')
   }
-  if(!result.gold&&!result.material&&!result.gear)return false
+  if(!result.gold&&!result.material&&!result.gear&&!result.soldGold)return false
   if(result.material==='shard')record(this.hero,'shard')
   const parts=[result.gold?result.gold+' 金幣':'',result.material?'道具':'',result.gear?'裝備':''].filter(Boolean)
-  this.callbacks.message('拾取 '+parts.join('、'),result.gear&&result.gear.grade>=2?'gold':'')
+  if(parts.length)this.callbacks.message('拾取 '+parts.join('、'),result.gear&&result.gear.grade>=2?'gold':'')
+  if(result.soldGold)this.callbacks.message('自動出售低階裝備 +' + result.soldGold + ' 金幣','gold')
   sound('loot')
   if(!auto){
    if(!this.actionEvent)this.setPose('pickup',.43)

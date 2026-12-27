@@ -28,6 +28,7 @@ import './showcase.css'
 import './ultra.css'
 import {rangerPortrait} from './ultra-visuals.js'
 import { rangerArt, rangerTexture, showcaseGearSlots } from './showcase'
+import {lowSaleEligible} from './auto-sell.js'
 import { addItem, bagCategories, bagGearCategory, bagItemCategory, bagLimit, canSellGear, canSellItem, categories, categoryNames, compatibleGear, fullBag, gearLocked, gearSalePrice, jobRequirement, materialLocked, quoteGearSale, sellQuotedGear, sortBag } from './inventory'
 import type { BagCategory, Category } from './inventory'
 import { directions, edgePoint, nextDirection, regionNeighbor } from './overworld'
@@ -457,6 +458,7 @@ function renderBody(view=panel):string{
    ${[['damageText','傷害浮動文字'],['shadows','角色接地陰影'],['effects','戰鬥與環境特效']].map(([key,label])=>`<label class="toggle"><input type="checkbox" data-visual="${key}" ${hero.preferences[key as 'damageText'|'shadows'|'effects']?'checked':''}> ${label}</label>`).join('')}`)+group('音訊',`<label class="volume-row">主音量 <input id="master" type="range" min="0" max="1" step="0.05" value="${hero.preferences.master}"></label><label class="volume-row">背景音樂 <input id="music" type="range" min="0" max="1" step="0.05" value="${hero.music}"></label><label class="volume-row">遊戲音效 <input id="sfx" type="range" min="0" max="1" step="0.05" value="${hero.sfx}"></label><label class="volume-row">環境音量 <input id="ambience" type="range" min="0" max="1" step="0.05" value="${hero.preferences.ambience}"></label>`)+
    group('自動拾取',`<label class="toggle"><input id="pickup-enabled" type="checkbox" ${hero.pickup.enabled?'checked':''}> 自動拾取有效範圍內的金幣、裝備及道具（背包滿時保留地面）</label>
    <p class="help-copy">怪物戰利品最多保留 10 分鐘；離線、關閉遊戲或返回首頁將清除未拾取物品。</p>
+   <label class="toggle"><input id="pickup-auto-sell" type="checkbox" ${hero.pickup.autoSellLow?'checked':''}> 自動出售普通、優良裝備（僅自動拾取的新裝備；保護強化、遺物、鎖定及穿戴裝備）</label>
    <label class="volume-row">拾取距離 <select id="pickup-range">${[65,100,135,165,220,300].map(value=>`<option value="${value}" ${value===hero.pickup.range?'selected':''}>${value}</option>`).join('')}</select></label>
    <label class="volume-row">最低裝備品質 <select id="pickup-grade">${quality.map((label,i)=>`<option value="${i}" ${i===hero.pickup.minGrade?'selected':''}>${label}</option>`).join('')}</select></label>
    <div class="pickup-groups">${categories.map(key=>`<label class="toggle"><input type="checkbox" data-pickup-group="${key}" ${hero.pickup.groups.includes(key)?'checked':''}> ${categoryNames[key]}</label>`).join('')}</div>`)+group('本機存檔',`<div class="tabs">${button('save','儲存進度')}${button('export','匯出存檔')}${button('fullscreen','切換全螢幕')}${button('import','匯入存檔')}${button('home','返回首頁')}</div>`)+group('操作',help())+group('版本',row('暗影地下城 '+versionLabel,releaseDate+'（台灣） · '+release.id)+row('角色與場景資源','已載入 '+world.assetCount+' 張圖像 · Noto Sans TC'))
@@ -551,7 +553,8 @@ function equipmentSales(){
  const selected=quoteGearSale(hero,saleSelection)
  return `<label class="sale-filter">裝備分類 <select id="sale-slot"><option value="all" ${saleSlot==='all'?'selected':''}>全部（${counts.reduce((sum,count)=>sum+count,0)}）</option>${options}</select></label>
   <div class="sale-toolbar"><label class="sale-filter">整批品質 <select id="sale-quality">${quality.map((name,index)=>`<option value="${index}" ${saleQuality===index?'selected':''}>${name}</option>`).join('')}</select></label>
-  ${button('sale-grade','出售此品質')}${button('sale-selected','出售所選')}${button('sale-clear','清除選取')}</div>
+  ${button('sale-low','整批出售普通＋優良')}${button('sale-grade','出售此品質')}${button('sale-selected','出售所選')}${button('sale-clear','清除選取')}</div>
+  <label class="toggle auto-sale-option"><input id="pickup-auto-sell" type="checkbox" ${hero.pickup.autoSellLow?'checked':''}> 自動出售普通、優良裝備（新掉落）</label>
   <p class="sale-summary" aria-live="polite">已選 ${selected.gear.length} 件，可獲得 ${selected.total} 金幣</p>`+
   (rows||empty('此分類沒有背包装備。'))
 }
@@ -696,6 +699,7 @@ function perform(key:string,element:HTMLElement){
  if(canTrade()){
   if(type==='sell'){previewSale([id]);return}
   if(type==='sale-selected'){previewSale(saleSelection);return}
+  if(type==='sale-low'){previewSale(hero.bag.filter(gear=>lowSaleEligible(hero,gear)).map(gear=>gear.uid));return}
   if(type==='sale-grade'){previewSale(hero.bag.filter(gear=>gear.grade===saleQuality).map(gear=>gear.uid));return}
   if(type==='sale-item-cancel'){itemSaleDraft=undefined;renderPanel();return}
   if(type==='sale-item-confirm'&&itemSaleDraft){
@@ -893,6 +897,7 @@ app.addEventListener('change',async event=>{
   select('#sale-slot').focus({preventScroll:true})
   return
  }
+ if(input.id==='pickup-auto-sell'){hero.pickup.autoSellLow=input.checked;storeProgress();message(input.checked?'普通、優良自動出售已開啟':'自動出售已關閉');return}
  if(input.id==='pickup-enabled'){hero.pickup.enabled=input.checked;storeProgress();return}
  if(input.id==='pickup-range'){hero.pickup.range=Number(input.value);storeProgress();return}
  if(input.id==='pickup-grade'){hero.pickup.minGrade=Number(input.value);storeProgress();return}

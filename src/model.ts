@@ -159,6 +159,7 @@ export function decodeSave(json:string):Hero {
   enabled:typeof pickup.enabled==='boolean'?pickup.enabled:defaultPickup.enabled,
   range:finite(pickup.range,65,300)?pickup.range:defaultPickup.range,
   minGrade:integer(pickup.minGrade,0,5)?pickup.minGrade:defaultPickup.minGrade,
+  autoSellLow:pickup.autoSellLow===true,
   groups:Array.isArray(pickup.groups)?[...new Set(pickup.groups.filter((part):part is Category=>categories.includes(part)))]:[...categories]
  }
  const prefs=object(value.preferences)?value.preferences:{}

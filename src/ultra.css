@@ -26,12 +26,12 @@
 #app .dialog:has(.ranger-kit-portrait) .doll{grid-template-columns:minmax(0,1fr) minmax(0,1.22fr) minmax(0,1fr);gap:7px}
 #app .dialog:has(.ranger-kit-portrait) .doll-slot{font-size:clamp(12px,1.3vw,15px)}
 #app .dialog:has(.ranger-doll){max-height:85%}
-#app .brand small::after{content:" · ULTRA 011";color:#edc48b}
+#app .brand small::after{content:" · ULTRA 012";color:#edc48b}
 
 #app .ranger-doll .ranger-wear-stack{display:none} /* Guard against a legacy layered portrait. */
 #app .ranger-reference-note{display:block;color:#c9b898;font-size:12px;line-height:1.4;margin-top:3px}
 
-/* ULTRA 011 — independent skill mastery tree, resumable scroll and touch targets. */
+/* ULTRA 012 — independent skill mastery tree, resumable scroll and touch targets. */
 #app .dock-panel.skill-tree-modal.open{justify-content:center;align-items:center;padding:8px}
 #app .dock-panel.skill-tree-modal.open .dialog{width:min(1080px,94vw);max-width:100%;max-height:92%;padding:12px 16px;background:linear-gradient(145deg,#24241e,#141817 55%,#1f1912);border-color:#a58a62;box-shadow:0 12px 80px #000d,inset 0 0 0 2px #e1bd7830}
 #app .skill-tree-modal .panel-body{overflow:auto;overscroll-behavior:contain;scrollbar-color:#956f43 #211b16;min-height:0;max-height:none}
@@ -79,3 +79,5 @@
 #app .st-learn:disabled{opacity:.6;cursor:default}
 #app .st-max{color:var(--branch);font-weight:700;padding:6px 0 0}
 @media(max-width:680px){#app .dock-panel.skill-tree-modal.open .dialog{width:96vw;max-height:94%;padding:8px}#app .st-branches{grid-template-columns:1fr}#app .st-overview{align-items:flex-start;flex-wrap:wrap}#app .st-books{width:100%;justify-content:space-between}}
+
+.auto-sale-option{margin:.5rem 0;padding:.45rem;border:1px solid #846c4280;background:#201d17}

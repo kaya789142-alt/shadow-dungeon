@@ -1,3 +1,4 @@
+import {autoSaleEligible} from './auto-sell.js'
 import {isExpiredDrop} from './loot-lifetime.js'
 import { jobs } from './data.ts'
 import type { Gear, Material } from './data.ts'
@@ -10,7 +11,7 @@ export const categoryNames:Record<Category,string>={weapon:'武器',armor:'防�
 export const gearCategory=(gear:Gear):Category=>gear.slot===0?'weapon':'armor'
 export const itemCategory=(key:Material):Category=>key==='shard'?'quest':key==='book'||key==='weapon'||key==='armor'||key==='bless'||key==='protect'?'materials':'consumables'
 export type Drop={x:number;y:number; gold:number; material?:Material; gear?:Gear; expiresAt?:number}
-export const defaultPickup={enabled:true,range:300,minGrade:0,groups:[...categories] as Category[]}
+export const defaultPickup={enabled:true,range:300,minGrade:0,autoSellLow:false,groups:[...categories] as Category[]}
 export const compatibleGear=(hero:Hero,gear:Gear)=>gear.slot!==0||gear.job===hero.job
 export const jobRequirement=(gear:Gear)=>gear.slot===0?jobs[gear.job??0].name:'全職業'
 export const fullBag=(hero:Hero)=>hero.bag.length>=bagLimit
@@ -27,10 +28,10 @@ function eligible(hero:Hero,drop:Drop,auto:boolean){
 export function canCollect(hero:Hero,drop:Drop,auto:boolean){
  if(isExpiredDrop(drop))return false
  const {takeGear,takeMaterial}=eligible(hero,drop,auto)
- return drop.gold>0||takeMaterial||takeGear&&!fullBag(hero)
+ return drop.gold>0||takeMaterial||takeGear&&(!fullBag(hero)||!!drop.gear&&auto&&autoSaleEligible(hero,drop.gear,gearSalePrice(drop.gear),drop.gold))
 }
 export function collectDrop(hero:Hero,drop:Drop,auto=false){
- const result={gold:0,gear:undefined as Gear|undefined,material:undefined as Material|undefined,full:false}
+ const result={gold:0,soldGold:0,gear:undefined as Gear|undefined,material:undefined as Material|undefined,full:false}
  const drops=hero.drops[hero.zone]
  if(!drops?.includes(drop)||isExpiredDrop(drop))return result
  const {takeGear,takeMaterial}=eligible(hero,drop,auto)
@@ -39,6 +40,9 @@ export function collectDrop(hero:Hero,drop:Drop,auto=false){
   result.material=drop.material
   addItem(hero,drop.material)
   delete drop.material
+ }
+ if(takeGear&&drop.gear&&auto&&autoSaleEligible(hero,drop.gear,gearSalePrice(drop.gear))){
+  result.soldGold=gearSalePrice(drop.gear);hero.gold+=result.soldGold;delete drop.gear
  }
  if(takeGear&&drop.gear){
   result.full=fullBag(hero)

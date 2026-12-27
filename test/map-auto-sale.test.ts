@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {canCollect,collectDrop,defaultPickup,gearSalePrice} from '../src/inventory.ts'
 import {lowSaleEligible} from '../src/auto-sell.js'
-import {campScenery,mapOffset,remasteredZones,campClearing} from '../src/map-detail.js'
+import {campScenery,mapOffset,remasteredZones,campClearing,cemeteryScenery,cemeteryStone} from '../src/map-detail.js'
 const gear=(grade:number,extra={})=>({uid:'g',grade,slot:3,plus:0,tier:5,roll:0,identified:true,...extra})
 function state(g:any,enabled=true,full=false){
  const d:any={x:10,y:20,gold:0,gear:g}
@@ -35,11 +35,18 @@ test('rare, upgraded, relic, locked, worn and filtered items never auto-sold; ma
  assert.equal(collectDrop(h,d,false).soldGold,0);assert.equal(h.bag.length,1)
 })
 test('camp scenery deterministic, connected phase and open routes',()=>{
- assert.deepEqual(remasteredZones,[0,1,2]);assert.equal(mapOffset(1).x+1500,mapOffset(2).x)
+ assert.deepEqual(remasteredZones,[0,1,2,3]);assert.equal(mapOffset(1).x+1500,mapOffset(2).x)
  assert.equal(mapOffset(2).y,mapOffset(10).y+1024)
  const seed=()=>{let s=1234;return ()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296}}
  const objects=campScenery(seed());assert.deepEqual(objects,campScenery(seed()))
  assert.ok(objects.length>30);assert.equal(objects.filter(p=>p.name==='stall').length,5)
  assert.ok(objects.filter(p=>p.collision).every(p=>Math.abs(p.y-17-535)>p.collision+25))
  assert.equal(campClearing(0,535),0);assert.equal(campClearing(1500,535),0)
+})
+
+test('cemetery transition preserves road and deterministic placement',()=>{
+ const seed=()=>{let s=1234;return ()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296}}
+ assert.equal(mapOffset(2).x+1500,mapOffset(3).x);assert.equal(cemeteryStone(0,535),0);assert.ok(cemeteryStone(700,535)>.5)
+ const props=cemeteryScenery(seed());assert.deepEqual(props,cemeteryScenery(seed()));assert.ok(props.filter(p=>p.name==='tomb').length>12)
+ assert.ok(props.filter(p=>p.collision).every(p=>Math.abs(p.y-535)>=70))
 })

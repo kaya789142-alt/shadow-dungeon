@@ -1,9 +1,12 @@
+import {equipBestEquipment,rawCombatScore} from './best-equipment.js'
+import {pruneGroundDrops} from './loot-lifetime.js'
+import {renderSkillTree,skillTraining} from './skill-tree.js'
 import { setBonus } from './epic'
 import Phaser from 'phaser'
 import '@fontsource-variable/noto-sans-tc'
-import { achievementTitles, attributes, createHero, decodeSave, expNeeded, gearPower, load, makeGear, makeRelic, materials, record, rollover, save, spawn, upgrade, upgradeInfo } from './model'
+import { achievementTitles, attributes, createHero, decodeSave, expNeeded, gearPower, load, makeGear, makeRelic, materials, record, rollover, save, serializeSave, spawn, upgrade, upgradeInfo } from './model'
 import { achievements, allMonsters, elements, gearName, jobs, materialNames, morphs, pets, quality, qualityColors, quests, relicForZone, rules, safeZone, slots, vendors, zoneRoutes, zones } from './data'
-import type { Gear, Material, Quest, Skill } from './data'
+import type { Gear, Material, Quest } from './data'
 import { entry, exit, HEIGHT, WIDTH } from './art'
 import { icon } from './icons'
 import { sound, unlock, volume } from './sound'
@@ -23,7 +26,10 @@ import { equipmentLayers } from './equipment-appearance'
 import { atlasCell, photographedDoll, sampleArt } from './art-sample'
 import './art-sample.css'
 import './showcase.css'
+import './ultra.css'
+import {rangerPortrait} from './ultra-visuals.js'
 import { rangerArt, rangerTexture, showcaseGearSlots } from './showcase'
+import {lowSaleEligible} from './auto-sell.js'
 import { addItem, bagCategories, bagGearCategory, bagItemCategory, bagLimit, canSellGear, canSellItem, categories, categoryNames, compatibleGear, fullBag, gearLocked, gearSalePrice, jobRequirement, materialLocked, quoteGearSale, sellQuotedGear, sortBag } from './inventory'
 import type { BagCategory, Category } from './inventory'
 import { directions, edgePoint, nextDirection, regionNeighbor } from './overworld'
@@ -72,7 +78,7 @@ app.innerHTML=`
     <div class="log" aria-live="polite"><div class="log-head">${icon('chat',13)} 冒險紀錄</div><div id="log-lines"></div></div>
    </div>
    <div class="combat">
-    <div class="combat-tools">${action('pickup','拾取戰利品',icon('bag',14)+' <span>拾取</span> <kbd>E</kbd>','micro')}${action('auto','切換自動練功',icon('cross',14)+' <span>自動練功</span>','micro')}</div>
+    <div class="combat-tools">${action('auto-pickup','切換自動拾取',icon('bag',14)+' <span>自動拾取</span>','micro auto-loot')}${action('pickup','拾取戰利品',icon('bag',14)+' <span>拾取</span> <kbd>E</kbd>','micro')}${action('auto','切換自動練功',icon('cross',14)+' <span>自動練功</span>','micro')}</div>
     <div class="hotbar">${action('red','生命藥水',icon('flask',24)+'<b id="red-count">8</b><kbd>Q</kbd>','hot red')}${action('blue','魔力藥水',icon('flask',24)+'<b id="blue-count">6</b><kbd>R</kbd>','hot blue')}
     <span class="hot-divider"></span><div class="skills">${keyboard.map((key,i)=>action('cast:'+i,'技能 '+key,icon(skillIcons[i],21)+`<b id="cd-${i}"></b><kbd>${key}</kbd>`,'hot spell')).join('')}</div>
     ${action('attack','普通攻擊',icon('sword',32)+'<kbd>SPACE</kbd>','hot attack')}</div>
@@ -169,6 +175,7 @@ function paint(){
   portrait.innerHTML=`<img alt="" src="${playerArt(hero.job)}">`
   portrait.style.color='#'+job.color.toString(16)
  }
+ app.dataset.job=String(hero.job)
  const {light,weather}=world.atmosphere
  setText('top-zone',region[0]+' · '+light+'／'+weather);setText('map-name',region[0]);setText('gold',hero.gold.toLocaleString('zh-TW'))
  const ratio=hero.level>=rules.maxLevel?100:Math.floor(100*hero.xp/expNeeded(hero.level))
@@ -181,6 +188,11 @@ function paint(){
   button.setAttribute('aria-label',button.title)
   if(span.textContent!==(left>0?String(left):''))span.textContent=left>0?String(left):''
  })
+ const autoLoot=select('[data-action="auto-pickup"]')
+ autoLoot.classList.toggle('enabled',hero.pickup.enabled)
+ autoLoot.setAttribute('aria-pressed',String(hero.pickup.enabled))
+ const lootLabel=autoLoot.querySelector('span')
+ if(lootLabel&&lootLabel.textContent!=='自動拾取 '+(hero.pickup.enabled?'開':'關'))lootLabel.textContent='自動拾取 '+(hero.pickup.enabled?'開':'關')
  select('[data-action="auto"]').classList.toggle('enabled',world.auto)
  const boss=world.boss
  select('#boss').hidden=!boss
@@ -230,7 +242,8 @@ function drawMap(){
 paintLog()
 setInterval(()=>{if(world.scene?.isActive())paint()},120)
 setInterval(()=>{if(titleState==='play'){rollover(hero);storeProgress()}},5000)
-addEventListener('pagehide',storeProgress)
+addEventListener('pagehide',()=>{pruneGroundDrops(hero.drops,Date.now(),true);storeProgress()})
+addEventListener('offline',()=>{pruneGroundDrops(hero.drops,Date.now(),true);storeProgress()})
 document.addEventListener('visibilitychange',()=>{if(document.hidden)storeProgress()})
 
 const button=(key:string,text:string,css='')=>`<button type="button" class="button ${css}" data-action="${key}">${text}</button>`
@@ -256,7 +269,7 @@ const stock=(id:string,limit:number)=>Math.max(0,limit-(hero.stock[id]??0))
 const gradeToday=()=>2+new Date().getDate()%3
 const available=(g:Gear)=>hero.bag.find(item=>item.uid===g.uid)||hero.worn[g.slot]
 const allGear=()=>[...hero.bag,...Object.values(hero.worn)]
-const sharedTitles:Record<string,string>={bag:'冒險背包',shield:'裝備欄',character:'角色資訊',skill:'職業技能',quest:'任務簿',shop:'燼燈市集',settings:'遊戲設定',travel:'王國地圖',trade:'整備與交易',forge:'燼燈鍛爐',vault:'公會倉庫',codex:'冒險圖鑑',death:'暗影降臨'}
+const sharedTitles:Record<string,string>={bag:'冒險背包',shield:'裝備欄',character:'角色資訊',skill:'職業技能樹',quest:'任務簿',shop:'燼燈市集',settings:'遊戲設定',travel:'王國地圖',trade:'整備與交易',forge:'燼燈鍛爐',vault:'公會倉庫',codex:'冒險圖鑑',death:'暗影降臨'}
 function openPanel(next:string){
  if(titleState!=='play')return
  if(!panel)previousFocus=document.activeElement as HTMLElement
@@ -309,6 +322,7 @@ function modal(body:string,extra=''){
 function renderPanel(){
  app.dataset.dock=titleState==='play'&&!!panel&&panel!=='death'?panelMode:'none'
  const root=select('#modal-root')
+ const previousSkillScroll=root.querySelector('.skill-tree-modal .panel-body')?.scrollTop??0
  const previousDeck=root.querySelector<HTMLElement>('.trade-deck')
  const scroll=previousDeck?Array.from(previousDeck.querySelectorAll('.trade-column'),node=>node.scrollTop):[]
  if(titleState==='roster'){
@@ -350,7 +364,8 @@ function renderPanel(){
   ${action(panelMode==='minimized'?'panel-expand':'panel-minimize',panelMode==='minimized'?'還原視窗':'縮小視窗',icon(panelMode==='minimized'?'expand':'minus',17),'small-icon')}
   ${action('close','關閉視窗',icon('close',17),'small-icon')}
  </div>`
- root.innerHTML=modal(`<div class="dialog-head"><h2>${sharedTitles[panel]}</h2>${controls}</div>${panelMode==='open'?'<div class="panel-body">'+renderBody()+'</div>':''}`,'dock-panel '+panelMode+(panel==='trade'?' trade-modal':panel==='travel'?' map-modal':''))
+ root.innerHTML=modal(`<div class="dialog-head"><h2>${sharedTitles[panel]}</h2>${controls}</div>${panelMode==='open'?'<div class="panel-body">'+renderBody()+'</div>':''}`,'dock-panel '+panelMode+(panel==='trade'?' trade-modal':panel==='travel'?' map-modal':panel==='skill'?' skill-tree-modal':''))
+ if(panel==='skill'){const body=root.querySelector('.panel-body');if(body)body.scrollTop=previousSkillScroll}
  if(panel==='trade')root.querySelectorAll('.trade-column').forEach((node,i)=>{node.scrollTop=scroll[i]??0})
 
 }
@@ -371,7 +386,7 @@ function renderBody(view=panel):string{
     '<span class="gear-label">'+itemIcon(iconCell(m))+materialNames[m]+'</span>','持有 × '+hero.items[m],
     (['red','blue','home','warp','blink','morph'].includes(m)?button(m==='home'?'home-item':m,'使用'):'')+
     button('lock:'+m,materialLocked(hero,m)?'解除鎖定':'鎖定'))).join('')
-   return `<div class="bag-summary"><b>裝備槽 ${hero.bag.length}/${bagLimit}</b>${button('sort-bag','自動排序')}</div><label class="sale-filter">排序方式 <select id="bag-sort">${Object.entries(sortLabels).map(([id,label])=>`<option value="${id}" ${bagSort===id?'selected':''}>${label}</option>`).join('')}</select></label><div class="tabs bag-tabs">${tabs}</div>`+
+   return `<div class="bag-summary"><b>裝備槽 ${hero.bag.length}/${bagLimit}</b>${button('sort-bag','自動排序')}</div><div class="best-equip-bar">${button('equip-best','一鍵穿戴最佳裝備','primary')}</div><label class="sale-filter">排序方式 <select id="bag-sort">${Object.entries(sortLabels).map(([id,label])=>`<option value="${id}" ${bagSort===id?'selected':''}>${label}</option>`).join('')}</select></label><div class="tabs bag-tabs">${tabs}</div>`+
     (panel!=='trade'&&compareGear?renderComparison(hero.bag.find(g=>g.uid===compareGear)):'')+
     (gearRows?group('裝備',wrap(gearRows)):'')+(itemRows?group('道具堆疊',wrap(itemRows)):'')+
     (!gearRows&&!itemRows?empty('此分類沒有道具。'):'')
@@ -427,11 +442,12 @@ function renderBody(view=panel):string{
    const tracked=quests.find(quest=>quest.id===hero.tracking&&hero.quests[quest.id]!==undefined&&!hero.claims[quest.id])
    const objective=tracked?.zone??(tracked&&['move','equip','forge','learn'].includes(tracked.event)?0:undefined)
    const first=zones[mapSelection]?mapSelection:hero.zone
-   const order=[first,...zones.map((_,i)=>i).filter(i=>i!==first)]
+   const order=[first]
+   const tabs='<div class="region-tabs" aria-label="區域分頁">'+zones.map(([name,level],i)=>'<button type="button" data-action="map-zone:'+i+'" aria-pressed="'+(first===i)+'" class="'+(first===i?'selected':'')+'">'+name+'<small>Lv. '+level+'</small></button>').join('')+'</div>'
    return group('艾瑟蘭王國',realmChart(hero.zone,objective,hero.explored,mapSelection)+
     order.map(i=>{const [name,level,,,,description]=zones[i];return row(name+' '+badge(i===hero.zone?'所在區域':hero.explored[i]?.length?'已探索 · 等級 '+level:'未探索 · 等級 '+level),description,
      i!==hero.zone&&hero.level>=level?(nextDirection(hero.zone,i,hero.level)?button('road-to:'+i,'沿路步行'):'')+
-     (village||hero.items.warp>0?button('travel-to:'+i,village?'傳送':'卷軸傳送'):''):'' )}).join(''))+(village?button('restore','在燼燈泉休息'):'')
+     (village||hero.items.warp>0?button('travel-to:'+i,village?'傳送':'卷軸傳送'):''):'' )}).join('')+tabs)+(village?button('restore','在燼燈泉休息'):'')
   }
   case 'codex':return group('成就',achievements.map(a=>row(a.name,a.description,badge(Math.min(hero.stats[a.event]??0,a.count)+' / '+a.count))).join(''))+
    group('變身圖鑑',morphs.map(([name,,move,atk],i)=>row(name,'移速 '+Math.round(move*100)+'% · 攻速 '+Math.round(atk*100)+'%',hero.morphs.includes(i)?button('morph:'+i,'變身'):badge('未解鎖'))).join(''))+
@@ -442,41 +458,18 @@ function renderBody(view=panel):string{
    <label class="volume-row">地面點擊 <select id="click-mode"><option value="move">移動與互動</option><option value="interact" ${hero.preferences.click==='interact'?'selected':''}>只互動，使用搖桿移動</option></select></label>
    <label class="toggle"><input id="shake" type="checkbox" ${hero.preferences.shake?'checked':''}> 啟用爆擊震動</label>
    ${[['damageText','傷害浮動文字'],['shadows','角色接地陰影'],['effects','戰鬥與環境特效']].map(([key,label])=>`<label class="toggle"><input type="checkbox" data-visual="${key}" ${hero.preferences[key as 'damageText'|'shadows'|'effects']?'checked':''}> ${label}</label>`).join('')}`)+group('音訊',`<label class="volume-row">主音量 <input id="master" type="range" min="0" max="1" step="0.05" value="${hero.preferences.master}"></label><label class="volume-row">背景音樂 <input id="music" type="range" min="0" max="1" step="0.05" value="${hero.music}"></label><label class="volume-row">遊戲音效 <input id="sfx" type="range" min="0" max="1" step="0.05" value="${hero.sfx}"></label><label class="volume-row">環境音量 <input id="ambience" type="range" min="0" max="1" step="0.05" value="${hero.preferences.ambience}"></label>`)+
-   group('自動拾取',`<label class="toggle"><input id="pickup-enabled" type="checkbox" ${hero.pickup.enabled?'checked':''}> 自動拾取有效範圍內的戰利品</label>
-   <label class="volume-row">拾取距離 <select id="pickup-range">${[65,100,135,165].map(value=>`<option value="${value}" ${value===hero.pickup.range?'selected':''}>${value}</option>`).join('')}</select></label>
+   group('自動拾取',`<label class="toggle"><input id="pickup-enabled" type="checkbox" ${hero.pickup.enabled?'checked':''}> 自動拾取有效範圍內的金幣、裝備及道具（背包滿時保留地面）</label>
+   <p class="help-copy">怪物戰利品最多保留 10 分鐘；離線、關閉遊戲或返回首頁將清除未拾取物品。</p>
+   <label class="toggle"><input id="pickup-auto-sell" type="checkbox" ${hero.pickup.autoSellLow?'checked':''}> 自動出售普通、優良裝備（僅自動拾取的新裝備；保護強化、遺物、鎖定及穿戴裝備）</label>
+   <label class="volume-row">拾取距離 <select id="pickup-range">${[65,100,135,165,220,300].map(value=>`<option value="${value}" ${value===hero.pickup.range?'selected':''}>${value}</option>`).join('')}</select></label>
    <label class="volume-row">最低裝備品質 <select id="pickup-grade">${quality.map((label,i)=>`<option value="${i}" ${i===hero.pickup.minGrade?'selected':''}>${label}</option>`).join('')}</select></label>
    <div class="pickup-groups">${categories.map(key=>`<label class="toggle"><input type="checkbox" data-pickup-group="${key}" ${hero.pickup.groups.includes(key)?'checked':''}> ${categoryNames[key]}</label>`).join('')}</div>`)+group('本機存檔',`<div class="tabs">${button('save','儲存進度')}${button('export','匯出存檔')}${button('fullscreen','切換全螢幕')}${button('import','匯入存檔')}${button('home','返回首頁')}</div>`)+group('操作',help())+group('版本',row('暗影地下城 '+versionLabel,releaseDate+'（台灣） · '+release.id)+row('角色與場景資源','已載入 '+world.assetCount+' 張圖像 · Noto Sans TC'))
   case 'death':return `<div class="death">${icon('skull',44)}<p>你在暗影中倒下，失去 6% 的金幣。</p>${button('revive','在燼燈村復活','primary')}</div>`
   default:return ''
  }
 }
-const skillEffects:Record<Skill['effect'],string>={hit:'單體攻擊',area:'範圍攻擊',heal:'治療',shield:'減傷護盾',freeze:'攻擊並冰凍',dash:'突進打擊',stealth:'短暫隱身',summon:'召喚夥伴'}
-function skillValue(skill:Skill,rank:number){
- const boost=1+(Math.max(rank,1)-1)*.18
- if(skill.effect==='heal')return '恢復生命上限的 '+Math.round(skill.power*boost*100)+'%'
- if(skill.effect==='shield')return '減傷 '+Math.round(skill.power*100)+'% · '+(5*boost).toFixed(1)+' 秒'
- if(skill.effect==='stealth')return '隱身 '+(5*boost).toFixed(1)+' 秒'
- if(skill.effect==='summon')return '召喚 '+pets[skill.power][0]+' · '+Math.round(52*boost)+' 秒'
- return '攻擊倍率 ×'+(skill.power*boost).toFixed(2)+(skill.effect==='freeze'?' · 冰凍 '+(2.1*boost).toFixed(1)+' 秒':'')
-}
 function skillTree(village:boolean){
- const job=jobs[hero.job]
- const lanes=[
-  {label:'戰鬥',icons:job.skills.map((skill,index)=>({skill,index})).filter(({skill})=>['hit','area','freeze','dash'].includes(skill.effect))},
-  {label:'支援',icons:job.skills.map((skill,index)=>({skill,index})).filter(({skill})=>!['hit','area','freeze','dash'].includes(skill.effect))}
- ]
- return `<div class="skill-tree" style="--tree-accent:#${job.color.toString(16)}"><div class="tree-root">${job.glyph} ${job.name} · 可用技能書 ${hero.items.book} 本</div>
- <div class="tree-lanes">${lanes.filter(lane=>lane.icons.length).map(lane=>`<section class="tree-lane"><h3>${lane.label}</h3>${lane.icons.map(({skill,index})=>{
-  const rank=hero.skills[index],level=1+index*2,books=Math.max(1,rank)
-  const available=village&&hero.level>=level&&hero.items.book>=books&&rank<5
-  const state=rank===5?'已滿階':available?(rank?'可升級':'可學習'):rank?'已學習':'尚未解鎖'
-  return `<article class="tree-node ${available?'available':rank?'learned':'unlearned'}">
-   <div class="tree-heading">${icon(skillIcons[index],20)} <strong>${skill.name}</strong> ${badge(state)}</div>
-   <span>階級 ${rank}/5 · 鍵位 ${index+1} · ${skillEffects[skill.effect]}</span>
-   <span>${skillValue(skill,rank)}</span><span>${skill.mana} 魔力 · ${skill.cooldown} 秒冷卻</span>
-   ${rank===5?'':`<span>需求：等級 ${level} · 技能書 ${books} 本${village?'':' · 安全區域'}</span>`}
-   ${available?button('learn:'+index,(rank?'升級':'學習')+' · '+books+' 書','primary'):''}</article>`
- }).join('')}</section>`).join('')}</div></div>`+(village?button('books','向導師購買技能書'):'')
+ return renderSkillTree({job:jobs[hero.job],hero,village,icon,skillIcons,pets,button})
 }
 function help(){
  return '<p class="help-copy">方向鍵或 WASD 移動，按住 Shift 或將搖桿推到外圈可奔跑，也可點擊地面自動尋路。點擊魔物即可鎖定並自動追擊。</p><div class="help-keys"><span><kbd>SPACE</kbd> 普通攻擊</span><span><kbd>1–5</kbd> 職業技能</span><span><kbd>Q</kbd> 生命藥水</span><span><kbd>R</kbd> 魔力藥水</span><span><kbd>E</kbd> 拾取</span><span><kbd>ESC</kbd> 關閉視窗</span></div>'
@@ -494,7 +487,7 @@ function renderComparison(gear?:Gear){
 
 }
 function combatScore(stats:ReturnType<typeof attributes>){
- return Math.round(Math.max(stats.attack,stats.magic)+stats.defense+stats.hp*.15+stats.mp*.1+stats.leech*100)
+ return Math.round(rawCombatScore(stats))
 }
 function orderedGear(){
  const bag=[...hero.bag]
@@ -517,10 +510,11 @@ function paperDoll(){
    <span>${name}${gear?.plus?' +'+gear.plus:''}</span></button>`
  }
  const gear=hero.worn[selectedSlot], job=jobs[hero.job], stats=attributes(hero), set=setBonus(hero.worn)
+ const rangerSet=hero.job===1?rangerPortrait(hero.worn):null
  const kitButtons=hero.job===1?`<div class="showcase-kits">${['林地皮甲','月鋼巡弓'].map((name,index)=>button('ranger-kit:'+index,'換上'+name,'quiet')).join('')}</div>`:''
- return kitButtons+`<div class="doll-stats">戰力指標 ${combatScore(stats)} · 物攻 ${Math.round(stats.attack)} · 魔攻 ${Math.round(stats.magic)} · 防禦 ${Math.round(stats.defense)}</div>
+ return `<div class="best-equip-bar">${button('equip-best','一鍵穿戴最佳裝備','primary')}</div>`+kitButtons+`<div class="doll-stats">戰力指標 ${combatScore(stats)} · 物攻 ${Math.round(stats.attack)} · 魔攻 ${Math.round(stats.magic)} · 防禦 ${Math.round(stats.defense)}</div>
   <div class="doll"><div class="doll-slots">${[2,3,4,9,5].map(slotCard).join('')}</div>
-  <div class="doll-portrait"><div class="doll-figure ${hero.job===0?'sample-doll':hero.job===1?'ranger-doll':''}">${hero.job===0?photographedDoll(hero.worn,true):''}<img src="${playerArt(hero.job)}" alt="">${hero.job===0?photographedDoll(hero.worn,false):equipmentLayers(hero.job,hero.worn)}</div><span>${escape(hero.name)} · ${job.name}</span></div>
+  <div class="doll-portrait"><div class="doll-figure ${hero.job===0?'sample-doll':hero.job===1?'ranger-doll':''}">${hero.job===1?(rangerSet!==null?`<img class="ranger-kit-portrait" data-set="${rangerSet}" src="${import.meta.env.BASE_URL}art-ultra/kit-${rangerSet}.webp" alt="妖精完整套裝示意">`:`<img class="ranger-kit-portrait ranger-reference" src="${import.meta.env.BASE_URL}art-ultra/kit-0.webp" alt="妖精基本外觀示意">`):`${hero.job===0?photographedDoll(hero.worn,true):''}<img src="${playerArt(hero.job)}" alt="">${hero.job===0?photographedDoll(hero.worn,false):equipmentLayers(hero.job,hero.worn)}`}</div><span>${escape(hero.name)} · ${job.name}${hero.job===1&&rangerSet===null?'<small class="ranger-reference-note">混搭裝備以欄位為準</small>':''}</span></div>
   <div class="doll-slots">${[0,1,6,7,8].map(slotCard).join('')}</div></div>`+
   (set.pieces>=3?group('套裝效果',empty(set.pieces+' 件 · 防禦 +'+set.defense+(set.damage?' · 物攻及魔攻 +'+set.damage:''))):'')+
   group('角色屬性',`<div class="doll-vitals"><span>生命 ${Math.ceil(hero.hp)} / ${Math.ceil(stats.hp)}</span><span>魔力 ${Math.ceil(hero.mp)} / ${Math.ceil(stats.mp)}</span>
@@ -561,7 +555,8 @@ function equipmentSales(){
  const selected=quoteGearSale(hero,saleSelection)
  return `<label class="sale-filter">裝備分類 <select id="sale-slot"><option value="all" ${saleSlot==='all'?'selected':''}>全部（${counts.reduce((sum,count)=>sum+count,0)}）</option>${options}</select></label>
   <div class="sale-toolbar"><label class="sale-filter">整批品質 <select id="sale-quality">${quality.map((name,index)=>`<option value="${index}" ${saleQuality===index?'selected':''}>${name}</option>`).join('')}</select></label>
-  ${button('sale-grade','出售此品質')}${button('sale-selected','出售所選')}${button('sale-clear','清除選取')}</div>
+  ${button('sale-low','整批出售普通＋優良')}${button('sale-grade','出售此品質')}${button('sale-selected','出售所選')}${button('sale-clear','清除選取')}</div>
+  <label class="toggle auto-sale-option"><input id="pickup-auto-sell" type="checkbox" ${hero.pickup.autoSellLow?'checked':''}> 自動出售普通、優良裝備（新掉落）</label>
   <p class="sale-summary" aria-live="polite">已選 ${selected.gear.length} 件，可獲得 ${selected.total} 金幣</p>`+
   (rows||empty('此分類沒有背包装備。'))
 }
@@ -608,7 +603,7 @@ function perform(key:string,element:HTMLElement){
   return
  }
  if(type==='home'){
-  storeProgress();titleState='title';world.activePlay=false;world.blocked=false;panel='';renderPanel();return
+  pruneGroundDrops(hero.drops,Date.now(),true);storeProgress();titleState='title';world.activePlay=false;world.blocked=false;panel='';renderPanel();return
  }
  if(type==='roster'){titleState='roster';renderPanel();return}
  if(titleState==='roster'&&(type==='character-play'||type==='character-delete')){
@@ -627,7 +622,7 @@ function perform(key:string,element:HTMLElement){
   if(existing){if(switchCharacter(existing))start(true);return}
   const scout=createHero('林地斥候',1)
   Object.assign(scout,{zone:1,x:218,y:535,level:6,skills:[1,1,1,1,1]})
-  scout.pickup.enabled=false
+  scout.pickup.enabled=true
   scout.bag=showcaseGearSlots.map(slot=>makeGear(slot,2,1,slot===0?1:undefined,()=>.4))
   scout.worn=Object.fromEntries(showcaseGearSlots.map(slot=>[slot,makeGear(slot,0,1,slot===0?1:undefined,()=>.4)]))
   if(switchCharacter(scout)){start(true);openPanel('shield')}
@@ -663,6 +658,13 @@ function perform(key:string,element:HTMLElement){
  if(world.dead)return
  if(type==='attack'){world.attack();return}
  if(type==='cast'){world.cast(index);return}
+ if(type==='auto-pickup'){
+  if(world.blocked)return
+  hero.pickup.enabled=!hero.pickup.enabled
+  if(hero.pickup.enabled)hero.pickup.range=300
+  message(hero.pickup.enabled?'自動拾取已開啟 · 距離 300':'自動拾取已關閉')
+  storeProgress();paint();return
+ }
  if(type==='pickup'){world.pickup();return}
  if(type==='auto'){
   if(world.blocked)return
@@ -699,6 +701,7 @@ function perform(key:string,element:HTMLElement){
  if(canTrade()){
   if(type==='sell'){previewSale([id]);return}
   if(type==='sale-selected'){previewSale(saleSelection);return}
+  if(type==='sale-low'){previewSale(hero.bag.filter(gear=>lowSaleEligible(hero,gear)).map(gear=>gear.uid));return}
   if(type==='sale-grade'){previewSale(hero.bag.filter(gear=>gear.grade===saleQuality).map(gear=>gear.uid));return}
   if(type==='sale-item-cancel'){itemSaleDraft=undefined;renderPanel();return}
   if(type==='sale-item-confirm'&&itemSaleDraft){
@@ -746,6 +749,13 @@ function perform(key:string,element:HTMLElement){
   return
  }
  if(type==='quest-filter'){questFilter=id;renderPanel();return}
+ if(type==='equip-best'){
+  const result=equipBestEquipment(hero,gearPower,attributes,slots.length)
+  if(!result.changes){message('已是目前最佳可穿戴裝備','gold');return}
+  compareGear='';record(hero,'equip',result.changes);sound('loot')
+  message('已更換 '+result.changes+' 件裝備 · 戰力 '+Math.round(result.before)+' → '+Math.round(result.after),'gold')
+  storeProgress();paint();renderPanel();return
+ }
  if(type==='ranger-kit'&&hero.job===1&&(index===0||index===1)){
   const fits=(item:Gear)=>Number(item.grade>=2)===index
   const selection=showcaseGearSlots.map(slot=>{
@@ -813,12 +823,11 @@ function perform(key:string,element:HTMLElement){
   const success=result==='強化成功'
   message(result,success?'gold':'warn');sound(success?'forge':'fail');world.burst(hero,success?0xefd084:0xff7c70,85)
   if(!available(selected))chosenGear=''
- }else if(type==='learn'&&village){
-  const rank=hero.skills[index]
-  if(rank===undefined||rank>=5)return
-  if(hero.level<1+index*2||hero.items.book<Math.max(1,rank)){message('等級或技能書不足','warn');return}
-  hero.items.book-=Math.max(1,rank);hero.skills[index]++;record(hero,'learn');sound('magic')
-  message('已修習 '+jobs[hero.job].skills[index].name,'gold')
+  }else if(type==='learn'){
+  const t=skillTraining(jobs[hero.job].skills,hero.skills,index,hero.level,hero.items.book,village)
+  if(!t.available){message(t.reason,'warn');return}
+  hero.items.book-=t.cost;hero.skills[index]=t.nextRank;record(hero,'learn');sound('magic')
+  message('已修習 '+jobs[hero.job].skills[index].name+' · 第 '+t.nextRank+' 階','gold')
  }else if(type==='accept'||type==='track'||type==='claim'){
   rollover(hero)
   const quest=quests.find(q=>q.id===id)
@@ -845,7 +854,7 @@ function perform(key:string,element:HTMLElement){
   if(title)hero.title=hero.title===title.name?'':title.name
  }else if(type==='save'){storeProgress();message('遊戲進度已儲存','gold');return}
  else if(type==='export'){
-  const url=URL.createObjectURL(new Blob([JSON.stringify(hero,null,2)],{type:'application/json'}))
+  const url=URL.createObjectURL(new Blob([serializeSave(hero,true)],{type:'application/json'}))
   const link=document.createElement('a');link.href=url;link.download='shadow-dungeon-save.json';link.click()
   setTimeout(()=>URL.revokeObjectURL(url),1000);return
  }
@@ -897,6 +906,7 @@ app.addEventListener('change',async event=>{
   select('#sale-slot').focus({preventScroll:true})
   return
  }
+ if(input.id==='pickup-auto-sell'){hero.pickup.autoSellLow=input.checked;storeProgress();message(input.checked?'普通、優良自動出售已開啟':'自動出售已關閉');return}
  if(input.id==='pickup-enabled'){hero.pickup.enabled=input.checked;storeProgress();return}
  if(input.id==='pickup-range'){hero.pickup.range=Number(input.value);storeProgress();return}
  if(input.id==='pickup-grade'){hero.pickup.minGrade=Number(input.value);storeProgress();return}
@@ -959,3 +969,5 @@ document.addEventListener('visibilitychange',()=>{
  if(document.hidden){stick=undefined;world.joystick={x:0,y:0};knob.style.transform=''}
 })
 trackRelease(storeProgress,()=>message('新版已就緒。請先匯出目前存檔，再重新載入。','warn'))
+
+

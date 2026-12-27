@@ -17,7 +17,10 @@ const action:Mount[]=[
 export const rangerRelease=meleeContact
 export const rangerReleaseFrame=3
 export function rangerBowMount(texture:string,frame:number,direction:number):Mount{
- if(texture==='ranger-gait')return steps[direction][frame%2]
- const [x,y,angle]=action[frame]??action[4]
- return direction>=3&&direction<=5?[1-x,y,-angle]:[x,y,angle]
+ // Sprite and direction metadata may briefly be unavailable while changing atlases.
+ const facing=Number.isFinite(direction)?Math.max(0,Math.min(7,Math.trunc(direction))):0
+ const index=Number.isFinite(frame)?Math.trunc(frame):0
+ if(texture==='ranger-gait')return steps[facing][((index%2)+2)%2]
+ const [x,y,angle]=action[index]??action[4]
+ return facing>=3&&facing<=5?[1-x,y,-angle]:[x,y,angle]
 }

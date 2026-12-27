@@ -4,7 +4,7 @@ import { chromium, devices } from 'playwright'
 const base=process.env.SHADOW_TEST_URL??'http://localhost:5173/'
 const browser=await chromium.launch({executablePath:process.env.SHADOW_CHROMIUM})
 const {defaultBrowserType,...tablet}=devices['iPad Pro 11 landscape']
-const key='shadow-dungeon.v1'
+const key='shadow-dungeon.showcase-v6.v1'
 const jobs=['knight','archer','mage','assassin','paladin']
 try{
  const page=await browser.newPage(tablet)
@@ -73,13 +73,14 @@ try{
     const {pose,facing}=document.querySelector('#game').dataset
     return facing===String(direction)&&(name==='knight'?
      pose?.startsWith('sample-directions:')&&/:(stride|pass)-/.test(pose):
+     name==='archer'?pose==='ranger-gait:'+String(direction*2)||pose==='ranger-gait:'+String(direction*2+1):
      pose==='stage-'+name+':walk-'+direction)
    },[jobs[job],direction])
    for(const k of keys)await page.keyboard.up(k)
   }
   await page.keyboard.press('d',{delay:65})
   await button('普通攻擊').tap()
-  await page.waitForFunction(name=>name==='knight'?document.querySelector('#game').dataset.pose?.startsWith('sample-directions:attack-'):document.querySelector('#game').dataset.pose==='stage-'+name+':contact',jobs[job])
+  await page.waitForFunction(name=>name==='knight'?document.querySelector('#game').dataset.pose?.startsWith('sample-directions:attack-'):name==='archer'?document.querySelector('#game').dataset.pose==='ranger-actions:3':document.querySelector('#game').dataset.pose==='stage-'+name+':contact',jobs[job])
  }
  console.log('五職業各八方向步行與專用攻擊圖格通過')
  await button('暗影地下城首頁').tap()
@@ -92,7 +93,7 @@ try{
  await button('繼續冒險').click()
  await page.keyboard.press('d',{delay:65})
  await page.keyboard.press('2')
- await page.waitForFunction(()=>document.querySelector('#game').dataset.pose==='motion-paladin:channel')
+ await page.waitForFunction(()=>document.querySelector('#game').dataset.motion==='cast'&&document.querySelector('#game').dataset.pose==='stage-paladin:contact')
  await page.evaluate(()=>window.initialPlayCanvas=document.querySelector('#game canvas'))
  const travel=async(zone)=>{
   await button('開啟區域地圖').click()

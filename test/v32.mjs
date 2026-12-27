@@ -4,7 +4,7 @@ import { chromium, devices } from 'playwright'
 const base=process.env.SHADOW_TEST_URL??'http://localhost:5173/'
 const evidence=process.env.SHADOW_EVIDENCE_DIR
 const browser=await chromium.launch({executablePath:process.env.SHADOW_CHROMIUM})
-const key='shadow-dungeon.v1'
+const key='shadow-dungeon.showcase-v6.v1'
 try{
  for(const device of ['iPad Pro 11 landscape','iPhone 13']){
   const page=await browser.newPage(devices[device])

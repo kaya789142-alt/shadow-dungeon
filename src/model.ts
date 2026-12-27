@@ -1,3 +1,4 @@
+import {persistentGroundDrops,pruneGroundDrops} from './loot-lifetime.js'
 import { setBonus } from './epic.ts'
 import { achievements, jobs, materialNames, quests, relicNames, rules, slots, zones } from './data.ts'
 import type { Detail } from './display.ts'
@@ -107,7 +108,8 @@ export function achievementTitles(hero:Hero){
 }
 export const storageNamespace='shadow-dungeon.showcase-v6'
 export const saveKey=storageNamespace+'.v1'
-export function save(hero:Hero){localStorage.setItem(saveKey,JSON.stringify(hero))}
+export function serializeSave(hero:Hero,pretty=false){return JSON.stringify({...hero,drops:persistentGroundDrops(hero.drops)},null,pretty?2:undefined)}
+export function save(hero:Hero){localStorage.setItem(saveKey,serializeSave(hero))}
 const object = (value:unknown):value is Record<string,unknown> => typeof value==='object'&&value!==null&&!Array.isArray(value)
 const integer = (value:unknown,min:number,max:number):value is number => typeof value==='number'&&Number.isInteger(value)&&value>=min&&value<=max
 const finite = (value:unknown,min:number,max:number):value is number => typeof value==='number'&&Number.isFinite(value)&&value>=min&&value<=max
@@ -136,7 +138,7 @@ export function decodeSave(json:string):Hero {
  const drops=value.drops===undefined?{}:value.drops
  if(!object(drops)||!Object.entries(drops).every(([zone,items])=>String(Number(zone))===zone&&integer(Number(zone),0,zones.length-1)&&Array.isArray(items)&&items.every(drop=>
   object(drop)&&finite(drop.x,0,1500)&&finite(drop.y,0,1024)&&integer(drop.gold,0,1e9)&&
-  (drop.material===undefined||materials.includes(drop.material as Material))&&(drop.gear===undefined||validGear(drop.gear)))))
+  (drop.expiresAt===undefined||integer(drop.expiresAt,0,Number.MAX_SAFE_INTEGER))&&(drop.material===undefined||materials.includes(drop.material as Material))&&(drop.gear===undefined||validGear(drop.gear)))))
   throw new Error('地面戰利品格式無效')
  const ground=Object.values(drops).flat() as unknown as Drop[]
  const allGear=[...value.bag,...value.vault,...Object.values(value.worn),...ground.flatMap(drop=>drop.gear?[drop.gear]:[])] as Gear[]
@@ -149,13 +151,15 @@ export function decodeSave(json:string):Hero {
  hero.itemAcquiredAt=Object.fromEntries(materials.flatMap(key=>integer(itemDates[key],0,Number.MAX_SAFE_INTEGER)?[[key,itemDates[key]]]:[]))
  hero.coordinates='region-local'
  hero.drops=drops as Hero['drops']
+ pruneGroundDrops(hero.drops,Date.now(),true)
  const allowedLocks=new Set([...materials,...allGear.map(gear=>gear.uid)])
  hero.locks=Array.isArray(value.locks)?[...new Set(value.locks.filter((id):id is string=>typeof id==='string'&&allowedLocks.has(id)))]:[]
  const pickup=object(value.pickup)?value.pickup:{}
  hero.pickup={
   enabled:typeof pickup.enabled==='boolean'?pickup.enabled:defaultPickup.enabled,
-  range:finite(pickup.range,65,165)?pickup.range:defaultPickup.range,
+  range:finite(pickup.range,65,300)?pickup.range:defaultPickup.range,
   minGrade:integer(pickup.minGrade,0,5)?pickup.minGrade:defaultPickup.minGrade,
+  autoSellLow:pickup.autoSellLow===true,
   groups:Array.isArray(pickup.groups)?[...new Set(pickup.groups.filter((part):part is Category=>categories.includes(part)))]:[...categories]
  }
  const prefs=object(value.preferences)?value.preferences:{}

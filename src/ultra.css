@@ -1,0 +1,91 @@
+/* Original high-detail combat atlas, independently drawn for Shadow Dungeon. */
+#app .hot{position:relative;isolation:isolate;overflow:hidden;border:1px solid #9b815c;box-shadow:inset 0 0 0 1px #cfb27e33,0 2px 5px #000a}
+#app .hot::before{content:"";position:absolute;inset:1px;z-index:-1;opacity:.95;background-image:url('/art-ultra/combat.webp');background-size:400% 200%;background-repeat:no-repeat;border-radius:2px}
+#app .hot.red::before{background-position:66.6667% 100%}
+#app .hot.blue::before{background-position:100% 100%}
+#app .hot.attack::before{background-position:33.3333% 100%}
+#app[data-job="1"] .hot.attack::before{background-position:0 0}
+#app[data-job="1"] .hot[data-action="cast:0"]::before{background-position:33.3333% 0}
+#app[data-job="1"] .hot[data-action="cast:1"]::before{background-position:0 0}
+#app[data-job="1"] .hot[data-action="cast:2"]::before{background-position:33.3333% 0;filter:hue-rotate(14deg) brightness(1.14)}
+#app[data-job="1"] .hot[data-action="cast:3"]::before{background-position:100% 0}
+#app[data-job="1"] .hot[data-action="cast:4"]::before{background-image:url('/art-v22/wolf.webp');background-size:contain;background-position:center;background-color:#17211a}
+#app:not([data-job="1"]) .hot.spell::before{display:none}
+#app .hot.red svg,#app .hot.blue svg,#app .hot.attack svg,#app[data-job="1"] .hot.spell svg{opacity:0}
+#app .hot kbd,#app .hot b{z-index:2;color:#fff5dd;text-shadow:0 1px 3px #000,0 0 4px #000;background:#11100edb;padding:1px 3px;border-radius:2px}
+#app .hot.cooling::before{filter:grayscale(.85) brightness(.48)}
+#app .hot.locked::before{filter:grayscale(.8) brightness(.45)}
+#app .toast{bottom:18%;padding:6px 11px;max-width:72%;font-size:clamp(12px,1.35vw,16px);border-radius:4px;background:#16130fe8;box-shadow:0 3px 14px #0009}
+#app .world-text.critical{font-size:clamp(15px,1.8vw,22px);text-shadow:0 1px 3px #120e0b}
+#app .ranger-doll .ranger-wear[data-worn-layer="2"]{z-index:0}
+#app .ranger-doll .ranger-wear[data-worn-layer="6"]{left:38%;top:41%;width:76%;height:76%}
+#app .ranger-doll .ranger-wear[data-worn-layer="3"]{width:58%;height:58%;left:49%}
+#app .ranger-doll .ranger-wear[data-worn-layer="0"]{width:88%;height:88%;left:73%}
+#app .ranger-doll:has(.ranger-kit-portrait){width:100%;max-width:188px}
+#app .ranger-doll .ranger-kit-portrait{width:100%;height:auto;max-height:265px;object-fit:contain;border:1px solid #93815f5e;border-radius:4px;filter:none}
+#app .dialog:has(.ranger-kit-portrait) .doll{grid-template-columns:minmax(0,1fr) minmax(0,1.22fr) minmax(0,1fr);gap:7px}
+#app .dialog:has(.ranger-kit-portrait) .doll-slot{font-size:clamp(12px,1.3vw,15px)}
+#app .dialog:has(.ranger-doll){max-height:85%}
+#app .brand small::after{content:" · ULTRA 015";color:#edc48b}
+
+#app .ranger-doll .ranger-wear-stack{display:none} /* Guard against a legacy layered portrait. */
+#app .ranger-reference-note{display:block;color:#c9b898;font-size:12px;line-height:1.4;margin-top:3px}
+
+/* ULTRA 014 — independent skill mastery tree, resumable scroll and touch targets. */
+#app .dock-panel.skill-tree-modal.open{justify-content:center;align-items:center;padding:8px}
+#app .dock-panel.skill-tree-modal.open .dialog{width:min(1080px,94vw);max-width:100%;max-height:92%;padding:12px 16px;background:linear-gradient(145deg,#24241e,#141817 55%,#1f1912);border-color:#a58a62;box-shadow:0 12px 80px #000d,inset 0 0 0 2px #e1bd7830}
+#app .skill-tree-modal .panel-body{overflow:auto;overscroll-behavior:contain;scrollbar-color:#956f43 #211b16;min-height:0;max-height:none}
+#app .skill-tree-v2{color:#e9e0cf;font-size:13px;line-height:1.38}
+#app .st-overview{display:flex;gap:10px;align-items:center;justify-content:space-between;background:#0e100fd9;border:1px solid #90754b66;border-radius:5px;padding:9px 12px}
+#app .st-overview strong{font-size:17px;color:#f2d6a1;display:block}
+#app .st-overview span{display:block;color:#c1b6a1}
+#app .st-books{display:flex;align-items:center;gap:12px;white-space:nowrap}
+#app .st-books b{font-size:19px;color:#eec784}
+#app .st-rule{padding:7px 2px;color:#bdb29d;font-size:13px}
+#app .st-branches{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:12px;align-items:start}
+#app .st-branch{min-width:0;border:1px solid color-mix(in srgb,var(--branch),#151614 62%);border-radius:6px;background:#10141390;padding:9px}
+#app .st-branch-head{padding:0 2px 8px;border-bottom:1px solid color-mix(in srgb,var(--branch),transparent 70%)}
+#app .st-branch-head h3{margin:0;font-size:17px;color:var(--branch)}
+#app .st-perk{display:block;font-size:14px;font-weight:700;color:#c2b8a7;margin:3px 0}
+#app .st-perk.active{color:var(--branch)}
+#app .st-milestones{display:flex;gap:5px;flex-wrap:wrap;color:#a8a59a;font-size:12px}
+#app .st-milestones span{border:1px solid #948a6c45;padding:2px 5px;border-radius:3px}
+#app .st-milestones .achieved{color:var(--branch);border-color:var(--branch)}
+#app .st-branch progress{width:100%;height:5px;accent-color:var(--branch);margin:4px 0 0}
+#app .st-nodes{display:grid;gap:8px;padding:9px 0 0 6px;border-left:1px solid color-mix(in srgb,var(--branch),transparent 50%);margin-left:5px}
+#app .st-node{position:relative;min-width:0;padding:8px;border:1px solid #8b81654d;border-radius:5px;background:linear-gradient(145deg,#2b2922,#191c1a 75%);box-shadow:0 2px 6px #0004}
+#app .st-node::before{content:'';position:absolute;left:-12px;top:24px;width:10px;height:1px;background:var(--branch)}
+#app .st-node.available{border-color:color-mix(in srgb,var(--branch),#3c3321 28%)}
+#app .st-node-head{display:flex;align-items:center;gap:7px}
+#app .st-node-head strong{font-size:15px;color:#f0e2c6;display:block;line-height:1.2}
+#app .st-node-head small,#app .st-stats small{display:block;font-size:12px;color:#bdb6a6}
+#app .st-icon{width:38px;height:38px;flex:0 0 38px;display:grid;place-items:center;background:#121715;border:1px solid var(--branch);border-radius:4px;color:var(--branch);overflow:hidden}
+#app[data-job="1"] .st-icon{background-image:url('/art-ultra/combat.webp');background-size:400% 200%}
+#app[data-job="1"] .st-icon svg{opacity:0}
+#app[data-job="1"] .st-icon[data-skill-icon="0"],#app[data-job="1"] .st-icon[data-skill-icon="2"]{background-position:33.3333% 0}
+#app[data-job="1"] .st-icon[data-skill-icon="1"]{background-position:0 0}
+#app[data-job="1"] .st-icon[data-skill-icon="3"]{background-position:100% 0}
+#app[data-job="1"] .st-icon[data-skill-icon="4"]{background-image:url('/art-v22/wolf.webp');background-size:contain;background-position:center}
+#app .st-rank{margin-left:auto;color:var(--branch);font-size:15px;white-space:nowrap}
+#app .st-pips{display:flex;gap:4px;margin:6px 0}
+#app .st-pips i{height:5px;flex:1;border-radius:2px;background:#090a09;border:1px solid #a48c5d45}
+#app .st-pips i.filled{background:var(--branch);border-color:var(--branch)}
+#app .st-desc{color:#d4cbb9;font-size:13px;margin:6px 0}
+#app .st-stats{display:grid;grid-template-columns:1fr 1fr;gap:5px;padding:6px;background:#090e0da0;border-radius:4px}
+#app .st-stats b{display:block;font-size:13px;font-weight:600;overflow-wrap:anywhere;color:#e4dac7}
+#app .st-stats .st-next b{color:var(--branch)}
+#app .st-meta,#app .st-require{font-size:12px;color:#bfb7a7;margin:5px 0}
+#app .st-learn{width:100%;min-height:35px;font-size:13px;margin-top:2px}
+#app .st-learn:disabled{opacity:.6;cursor:default}
+#app .st-max{color:var(--branch);font-weight:700;padding:6px 0 0}
+@media(max-width:680px){#app .dock-panel.skill-tree-modal.open .dialog{width:96vw;max-height:94%;padding:8px}#app .st-branches{grid-template-columns:1fr}#app .st-overview{align-items:flex-start;flex-wrap:wrap}#app .st-books{width:100%;justify-content:space-between}}
+
+.auto-sale-option{margin:.5rem 0;padding:.45rem;border:1px solid #846c4280;background:#201d17}
+
+/* One-tap gear upgrade, same action from the equipment and inventory panels. */
+.best-equip-bar{display:flex;align-items:center;justify-content:stretch;margin:2px 0 9px}
+.best-equip-bar button{flex:1;min-height:44px;font-size:14px;white-space:normal}
+
+
+#app .region-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:8px 0 12px}#app .region-tabs button{min-height:44px;border:1px solid #8a765266;background:#1f2420;color:#e2d8c6;border-radius:4px;font:inherit;font-size:13px;line-height:1.2;padding:5px 3px;white-space:normal}#app .region-tabs button small{display:block;color:#c5b38a;font-size:11px;margin-top:3px}#app .region-tabs button.selected{border-color:#dcb775;background:#493b27;color:#fff1cf}#app .map-modal .panel-body{overscroll-behavior:contain;overflow:auto;min-height:0} @media(max-width:680px){#app .region-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}}
+

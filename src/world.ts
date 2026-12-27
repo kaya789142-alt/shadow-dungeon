@@ -1,5 +1,10 @@
+import {bossRewardDrops} from './boss-loot.js'
+import {markMonsterDrop,pruneGroundDrops} from './loot-lifetime.js'
+import {skillStats} from './skill-tree.js'
 import {rangerBowMount,rangerRelease,rangerReleaseFrame} from './ranger-sockets'
-import {rangerSets,rangerAtlases,showcaseGearSlots} from './showcase'
+import {rangerSets,rangerAtlases,showcaseGearSlots,rangerTexture} from './showcase'
+import {preloadBattleArt,renderBattleLoot} from './ultra-visuals.js'
+import {bossSpells,bossTell,spellHits,drawSpell,attackTiming,enemyOffset,enemyAttackPoint,type BossTell} from './enemy-combat.js'
 import { paintSteelContact } from './remaster-combat'
 import { LandscapeLight } from './remaster-light'
 import { isRemastered, remasterAtlases, remasterGround, remasterProps, riverCrossing, riverEdge } from './remaster-terrain'
@@ -9,7 +14,7 @@ import { daylight, guardedDamage, trapState } from './epic'
 import Phaser from 'phaser'
 import { chest, drawWorld, entry, exit, HEIGHT, npcPoints, refuge, rng, secret, WIDTH } from './art'
 import type { Obstacle, Pose } from './art'
-import { allMonsters, elements, jobElements, jobs, morphs, pets, qualityColors, quests, relicForZone, rules, safeZone, vendors, zoneRoutes, zones } from './data'
+import { allMonsters, elements, jobElements, jobs, morphs, pets, quality, qualityColors, gearName, materialNames, quests, relicForZone, rules, safeZone, vendors, zoneRoutes, zones } from './data'
 import type { Gear, Material } from './data'
 import { attributes, giveXp, makeGear, makeRelic, qualityRoll, record, rollover, spawn } from './model'
 import type { Hero } from './model'
@@ -25,7 +30,7 @@ import type { Direction } from './overworld'
 import { sampleActors, sampleGround } from './art-sample'
 import { artKeys, creatureArt, heroArt, missingPortraits, motionKeys, performanceAtlases, PortraitSprites, preloadPortraits, townArt } from './portrait-sprites'
 
-type Monster={definition:typeof allMonsters[number]; x:number;y:number; home:Point; hp:number; max:number; hitAt:number; sleep:number; frozen:number; angry:boolean; hurt:number; impact?:number; windup?:number; tell?:{end:number;x:number;y:number; angle:number; phase:number}}
+type Monster={definition:typeof allMonsters[number]; x:number;y:number; home:Point; hp:number; max:number; hitAt:number; sleep:number; frozen:number; angry:boolean; hurt:number; impact?:number; windup?:number; tell?:BossTell;spellCount?:number;strikeAngle?:number;releasedSpell?:BossTell}
 const defenseReach=(def:Monster['definition'])=>def.ranged?139:def.boss?76:38
 type Strike='slash'|'arrow-impact'|'arrow'|'spell'|'ring'|'frost'|'flame'|'lightning'|'heal'
 const traps=[{x:545,y:531},{x:963,y:554}]
@@ -102,7 +107,7 @@ export class World extends Phaser.Scene {
  private routeAt=-10
 
  constructor(hero:Hero,callbacks:WorldCallbacks){super('world');this.hero=hero;this.callbacks=callbacks}
- preload(){preloadPortraits(this)}
+ preload(){preloadPortraits(this);preloadBattleArt(this,import.meta.env.BASE_URL)}
  create(){
   const missing=missingPortraits(this)
   if(missing.length){
@@ -211,6 +216,7 @@ export class World extends Phaser.Scene {
   const camera=this.cameras.main
   if(!shift&&!shiftY)this.journey=undefined
   const center={x:camera.scrollX+camera.width/2,y:camera.scrollY+camera.height/2}
+  for(const mob of this.mobs??[]){mob.tell=undefined;mob.windup=undefined;mob.releasedSpell=undefined;mob.impact=undefined}
   this.hero.zone=zone
   this.portraits.reset()
   this.lastCombat=-10
@@ -469,12 +475,13 @@ export class World extends Phaser.Scene {
   if(!skill||!this.activePlay||this.blocked||this.dead||this.actionEvent)return
   if(!rank){this.callbacks.message('請先向技能導師學習 '+skill.name,'warn');return}
   if(this.cooldowns[index]>this.clock)return
-  if(this.hero.mp<skill.mana){this.callbacks.message('魔力不足','warn');return}
+  const casting=skillStats(job.skills,this.hero.skills,index)
+  if(this.hero.mp<casting.mana){this.callbacks.message('魔力不足','warn');return}
   const offensive=['hit','freeze','area','dash'].includes(skill.effect)
   const target=this.target??this.nearest(skill.range)
   const valid=target&&dist(this.hero,target)<=skill.range&&this.line(this.hero,target)
   if(offensive&&skill.effect!=='area'&&!valid){this.callbacks.message('目標不在技能範圍內','warn');return}
-  this.hero.mp-=skill.mana;this.cooldowns[index]=this.clock+skill.cooldown
+  this.hero.mp-=casting.mana;this.cooldowns[index]=this.clock+skill.cooldown
   if(valid&&target){this.heading=this.direction(target.x-this.hero.x,target.y-this.hero.y);this.facing=target.x<this.hero.x?-1:1}
   const heavy=(this.hero.job===0||this.hero.job===3)&&offensive
   this.setPose(heavy?'heavy':'cast',heavy?.39:.45)
@@ -485,14 +492,14 @@ export class World extends Phaser.Scene {
   const valid=target&&target.hp>0&&dist(this.hero,target)<=skill.range&&this.line(this.hero,target)
   record(this.hero,'cast');sound('magic')
   const zone=this.hero.zone
-  const stats=attributes(this.hero), boost=1+(rank-1)*.18
+  const stats=attributes(this.hero), mastery=skillStats(job.skills,this.hero.skills,index,rank), boost=mastery.boost
   if(skill.effect==='heal'){this.hero.hp=Math.min(stats.hp,this.hero.hp+stats.hp*skill.power*boost);this.burst(this.hero,0x94f0b9,65,undefined,'heal')}
   else if(skill.effect==='shield'){this.shield=skill.power;this.shieldUntil=this.clock+5*boost;this.burst(this.hero,0xffd27c,69)}
   else if(skill.effect==='stealth'){this.hiddenUntil=this.clock+5*boost;this.target=undefined;this.burst(this.hero,0xae82da,55)}
   else if(skill.effect==='summon'){this.pet={id:skill.power,end:this.clock+52*boost,x:this.hero.x-22,y:this.hero.y+15,hit:0};this.burst(this.hero,0x8feeb4,65)}
   else{
    const magic=this.hero.job===2||this.hero.job===4
-   const damage=(magic?stats.magic:stats.attack)*skill.power*boost
+   const damage=(magic?stats.magic:stats.attack)*skill.power*mastery.damageBoost
    const center=valid&&job.range>100?target:this.hero
    const victims=skill.effect==='area'?this.mobs.filter(m=>m.hp>0&&dist(center,m)<(job.range>100?115:skill.range)&&this.line(this.hero,m)):valid?[target]:[]
    if(skill.effect==='dash'&&valid){
@@ -542,7 +549,7 @@ export class World extends Phaser.Scene {
  }
   private kill(mob:Monster){
   const def=mob.definition, hero=this.hero
-  mob.sleep=this.riftGuards.includes(mob)?Infinity:this.clock+(def.rank==='世界魔王'?125:def.boss?46:def.rank==='稀有'?35:14);mob.tell=undefined
+  mob.sleep=this.riftGuards.includes(mob)?Infinity:this.clock+(def.rank==='世界魔王'?125:def.boss?46:def.rank==='稀有'?35:14);mob.tell=undefined;mob.windup=undefined;mob.releasedSpell=undefined
   if(def.rank==='世界魔王')hero.stats.eclipseRespawn=Math.floor(Date.now()/1000)+125
   if(this.target===mob)this.target=undefined
   const first=!hero.bestiary[def.id]
@@ -556,6 +563,17 @@ export class World extends Phaser.Scene {
    this.callbacks.message(def.id===27?'黑暗魔王已敗退，古老封印重獲安寧。':'已擊敗 '+def.name,'gold')
   }
   this.reward(Math.round((21+def.level*6)*(def.rank==='世界魔王'?14:def.boss?7:def.rank==='精英'?1.8:1)))
+  if(def.boss){
+   const drops=bossRewardDrops(def,hero.job,mob,makeGear,makeRelic,relicForZone,Math.random,Date.now(),{width:WIDTH,height:HEIGHT})
+   this.loot.push(...drops)
+   const gear=drops.flatMap(drop=>drop.gear?[drop.gear]:[])
+   const best=Math.max(...gear.map(item=>item.grade))
+   sound('loot')
+   this.callbacks.message(def.name+' · '+gear.length+' 件高階裝備 · 最高 '+quality[best]+'！','gold')
+   this.burst(mob,colorNumber(qualityColors[best]),91)
+   this.callbacks.refresh()
+   return
+  }
   const roll=Math.random()
   const [shard,red,armor,weapon]=rules.materialCuts
   const material:Material=def.boss?'bless':roll<rules.book?'book':roll<shard?'shard':roll<red?'red':roll<armor?'armor':roll<weapon?'weapon':'blue'
@@ -563,7 +581,7 @@ export class World extends Phaser.Scene {
   const slot=Math.floor(Math.random()*9)
   const gear=def.zone>=9&&(def.boss||grade>=3)?makeRelic(slot,grade,def.level,hero.job,relicForZone(def.zone)):
    def.boss||Math.random()<rules.drop?makeGear(slot,grade,def.level,slot===0?hero.job:undefined):undefined
-  this.loot.push({x:mob.x,y:mob.y,gold:(11+def.level*4)*(def.boss?8:1),material,gear})
+  this.loot.push(markMonsterDrop({x:mob.x,y:mob.y,gold:(11+def.level*4)*(def.boss?8:1),material,gear}))
   if(gear&&grade>=3){sound('loot');this.callbacks.message('高品質裝備已掉落！','gold');this.burst(mob,colorNumber(qualityColors[grade]),91)}
   else sound('death')
   this.callbacks.refresh()
@@ -595,10 +613,11 @@ export class World extends Phaser.Scene {
    this.lastFullWarning=this.clock
    this.callbacks.message('背包已滿，裝備留在地面','warn')
   }
-  if(!result.gold&&!result.material&&!result.gear)return false
+  if(!result.gold&&!result.material&&!result.gear&&!result.soldGold)return false
   if(result.material==='shard')record(this.hero,'shard')
   const parts=[result.gold?result.gold+' 金幣':'',result.material?'道具':'',result.gear?'裝備':''].filter(Boolean)
-  this.callbacks.message('拾取 '+parts.join('、'),result.gear&&result.gear.grade>=2?'gold':'')
+  if(parts.length)this.callbacks.message('拾取 '+parts.join('、'),result.gear&&result.gear.grade>=2?'gold':'')
+  if(result.soldGold)this.callbacks.message('自動出售低階裝備 +' + result.soldGold + ' 金幣','gold')
   sound('loot')
   if(!auto){
    if(!this.actionEvent)this.setPose('pickup',.43)
@@ -664,21 +683,6 @@ export class World extends Phaser.Scene {
    this.dead=true;this.actionEvent=undefined;this.setPose('dead',.60);this.auto=false;this.hero.gold=Math.floor(this.hero.gold*.94);sound('death');this.callbacks.death()
   }
  }
- private hazard(mob:Monster, p:Point){
-  const t=mob.tell!
-  const dx=p.x-t.x,dy=p.y-t.y,cos=Math.cos(t.angle),sin=Math.sin(t.angle)
-  const along=dx*cos+dy*sin, across=dx*-sin+dy*cos
-  const length=145+t.phase*23
-  switch(mob.definition.pattern){
-   case 0:return Math.hypot(dx,dy)<115+t.phase*22
-   case 1:return along>=0&&along<length+45&&Math.abs(across)<32+t.phase*7
-   case 2:return Math.hypot(dx,dy)<length&&Math.hypot(dx,dy)>43
-   case 3:return Math.hypot(dx,dy)<length&&(Math.abs(dx)<37||Math.abs(dy)<37)
-   case 6:return along>=0&&along<length+70&&Math.abs(across)<25+along*.28
-   case 5:return Math.hypot(dx,dy)<length+36&&(Math.abs(dx)<25+t.phase*11||Math.abs(dy)<25+t.phase*11||Math.hypot(dx,dy)>105)
-   default:return Math.hypot(dx,dy)<length&&Math.abs(Math.atan2(across,along))<.68+t.phase*.18
-  }
- }
  private think(mob:Monster,dt:number){
   if(mob.hp<=0){
    if(this.clock>=mob.sleep){Object.assign(mob,mob.home);mob.hp=mob.max;mob.angry=false;mob.windup=undefined;mob.hitAt=this.clock+1}
@@ -686,9 +690,9 @@ export class World extends Phaser.Scene {
   }
   if(mob.tell){
    if(this.clock>=mob.tell.end){
-    mob.impact=this.clock+.19
-    if(this.hazard(mob,this.hero))this.hurt(mob,2.3+mob.tell.phase*.55)
-    this.burst(mob,0xff7668,130);mob.tell=undefined;sound('hit')
+    const spell=mob.tell;mob.impact=this.clock+.36;mob.releasedSpell={...spell,released:this.clock};mob.tell=undefined
+    if(spellHits(spell,this.hero))this.hurt(mob,2.3+spell.phase*.55)
+    sound('magic')
    }
    return
   }
@@ -696,15 +700,14 @@ export class World extends Phaser.Scene {
   if(mob.windup!==undefined){
    if(this.clock<mob.windup)return
    mob.windup=undefined
-   mob.impact=this.clock+.19
-   const reach=defenseReach(mob.definition)
-   if(dist(mob,this.hero)<=reach+12&&this.line(mob,this.hero)){
-    this.hurt(mob,mob.definition.rank==='精英'?1.4:mob.definition.rank==='稀有'?1.2:1)
-    this.burst(this.hero,mob.definition.color,21,mob.definition.ranged?mob:undefined)
-   }
+   mob.impact=this.clock+.36
+   const reach=defenseReach(mob.definition), aim=enemyAttackPoint(mob,reach), hit=dist(mob,this.hero)<=reach+12&&this.line(mob,this.hero)&&Math.abs(Math.atan2(Math.sin(angle(mob,this.hero)-(mob.strikeAngle??0)),Math.cos(angle(mob,this.hero)-(mob.strikeAngle??0))))<1.1
+   if(hit)this.hurt(mob,mob.definition.rank==='精英'?1.4:mob.definition.rank==='稀有'?1.2:1)
+   this.burst(hit?this.hero:aim,mob.definition.color,38,mob,mob.definition.ranged?'spell':'slash')
    return
   }
   const d=dist(mob,this.hero), home=dist(mob,mob.home), def=mob.definition
+  if((mob.impact??0)>this.clock)return
   if(d<(def.boss?249:136)&&this.hiddenUntil<=this.clock)mob.angry=true
   if(home>420||d>465||this.hiddenUntil>this.clock)mob.angry=false
   if(!mob.angry){
@@ -713,10 +716,9 @@ export class World extends Phaser.Scene {
   }
   const phase=mob.hp<mob.max*.35?2:mob.hp<mob.max*.67?1:0
   if(def.boss&&d<242&&this.clock>mob.hitAt){
-   const center=def.pattern===2||def.pattern===0?this.hero:mob
-   mob.tell={end:this.clock+(1.32-phase*.15),x:center.x,y:center.y,angle:angle(mob,this.hero),phase}
-   mob.hitAt=this.clock+3.3-phase*.37
-   if(phase===2&&Math.random()<.44)this.callbacks.message(def.name+' 正在聚集暗影','warn')
+   mob.tell=bossTell(mob,this.hero,phase,this.clock);mob.strikeAngle=mob.tell.angle
+   mob.hitAt=this.clock+3.7-phase*.37
+   this.callbacks.message(def.name+' · '+bossSpells[mob.tell.spell].name+'！','warn')
    return
   }
   const range=defenseReach(def)
@@ -724,7 +726,7 @@ export class World extends Phaser.Scene {
    const a=angle(mob,this.hero), speed=(def.boss?79:76)+phase*9+this.hero.zone*1.7
    for(const offset of [0,.8,-.8,1.55,-1.55])if(this.walk(mob,Math.cos(a+offset)*speed*dt,Math.sin(a+offset)*speed*dt))break
   }else if(this.clock>mob.hitAt){
-   mob.windup=this.clock+(def.ranged?.34:.23)
+   mob.strikeAngle=angle(mob,this.hero);mob.windup=this.clock+attackTiming(def)
    mob.hitAt=mob.windup+1.05
   }
  }
@@ -813,6 +815,7 @@ export class World extends Phaser.Scene {
     if(!this.dead)hero.hp=Math.min(stats.hp,hero.hp+(safeZone(hero.zone)?5:.25))
     hero.mp=Math.min(stats.mp,hero.mp+(safeZone(hero.zone)?4:.65))
     this.explore()
+    pruneGroundDrops(hero.drops)
     this.autoPickup()
    }
    if(this.target?.hp)this.lastCombat=this.clock
@@ -881,7 +884,7 @@ export class World extends Phaser.Scene {
  private resolveRift(){
   const zone=this.hero.zone
   this.hero.stats['riftDay'+zone]=1;record(this.hero,'rift')
-  this.loot.push({...riftPoint,gold:zone*93,material:'blink',gear:makeRelic(7,3,zones[zone][1],this.hero.job,relicForZone(zone))})
+  this.loot.push(markMonsterDrop({...riftPoint,gold:zone*93,material:'blink',gear:makeRelic(7,3,zones[zone][1],this.hero.job,relicForZone(zone))}))
   this.callbacks.message('裂隙已淨化，遺物落在祭壇附近','gold');this.burst(riftPoint,0xe9acf6,116);sound('loot')
  }
  get atmosphere(){return daylight(this.clock,this.hero.zone)}
@@ -971,18 +974,8 @@ export class World extends Phaser.Scene {
    g.fillStyle(open?0x745644:0xbc824b).fillRect(chest.x-13,chest.y-13,26,10)
    g.fillStyle(0xe7b460).fillRect(chest.x-2,chest.y-11,4,5)
   }
-  for(const item of this.loot){
-   const c=item.gear?colorNumber(qualityColors[item.gear.grade]):0xf4bc72
-   if(item.gear&&item.gear.grade>=3)for(let i=5;i>=1;i--)g.fillStyle(c,.065).fillRect(item.x-i*3,item.y-86,i*6,87)
-   g.fillStyle(c,.34).fillEllipse(item.x,item.y,25,10);g.fillStyle(c).fillRect(item.x-3,item.y-5,7,5)
-  }
-  for(const mob of this.mobs){
-   if(!mob.tell)continue
-   const t=mob.tell
-   for(let y=t.y-195;y<t.y+195;y+=10)for(let x=t.x-195;x<t.x+195;x+=10){
-    if(this.hazard(mob,{x,y}))g.fillStyle(0xff7065,.16+.08*Math.sin(this.previewFrames*12)).fillRect(x,y,9,9)
-   }
-  }
+  renderBattleLoot(this,g,this.loot,hero,gearName,materialNames,qualityColors,rangerTexture)
+  for(const mob of this.mobs)if(mob.hp>0&&mob.tell)drawSpell(g,mob.tell,this.clock)
   const focus=this.target?.hp?this.target:this.boss
   this.worldText.target(focus&&{x:focus.x,y:focus.y-(focus.definition.boss?150:104)},focus?focus.definition.name+' · 等級 '+focus.definition.level:'')
   this.worldText.update(this.cameras.main,this.previewFrames,this.display?.ratio??1,hero)
@@ -1018,7 +1011,8 @@ export class World extends Phaser.Scene {
     if(d.rank==='精英'&&mob.hp>0)g.lineStyle(1,0xe6af77,.8).strokeEllipse(mob.x,mob.y,39,15)
     if(this.target===mob)g.lineStyle(2,0xf0a572,.9).strokeEllipse(mob.x,mob.y+2,d.boss?62:36,13)
     const pose:Pose=mob.hp<=0?'dead':mob.hurt>this.clock?'hurt':mob.tell?'cast':mob.windup!==undefined?'attack':mob.angry?'walk':'idle'
-    const facing=this.direction(hero.x-mob.x,hero.y-mob.y)
+    const attackAngle=mob.tell?.angle??mob.strikeAngle,locked=(mob.windup!==undefined||mob.tell||(mob.impact??0)>this.clock)&&attackAngle!==undefined
+    const facing=locked?this.direction(Math.cos(attackAngle!),Math.sin(attackAngle!)):this.direction(hero.x-mob.x,hero.y-mob.y)
     const art=creatureArt(d.name,d.zone,d.boss), height=d.boss?122:(art==='slime'||art==='remaster-growth')?46:art==='spider'?61:74
     if(mob.windup!==undefined){
      g.lineStyle(2,0xffc784,.75).strokeEllipse(mob.x,mob.y+1,33,13)
@@ -1026,7 +1020,8 @@ export class World extends Phaser.Scene {
     }
     if(hero.preferences.shadows)g.fillStyle(0x100d16,.48).fillEllipse(mob.x,mob.y+1,height*.61,height*.23)
     const impact=(mob.impact??0)>this.clock
-    this.portraits.draw(mob,art,mob.x,mob.y,height,impact&&pose==='walk'?'attack':pose,this.previewFrames+d.id*.4,facing,undefined,undefined,impact)
+    const offset=enemyOffset(mob,this.clock)
+    this.portraits.draw(mob,art,mob.x+offset.x,mob.y+offset.y,height,impact&&mob.hp>0&&pose!=='hurt'?'attack':pose,this.previewFrames+d.id*.4,facing,undefined,undefined,impact)
     if(mob.hp>0&&(this.target===mob||mob.angry)){
      const width=d.boss?78:39,y=mob.y-height-7
      g.fillStyle(0x211824).fillRect(mob.x-width/2,y,width,4)
@@ -1088,7 +1083,10 @@ export class World extends Phaser.Scene {
   }})
   actors.sort((a,b)=>a.y-b.y).forEach(a=>a.render())
   this.portraits.end()
+  const layers=String(this.portraits.visibleWearLayers)
+  if(this.viewportNode.dataset.wearLayers!==layers)this.viewportNode.dataset.wearLayers=layers
   this.battleEffects.clear()
+  for(const mob of this.mobs)if(mob.hp>0&&mob.releasedSpell&&this.clock-(mob.releasedSpell.released??0)<.48)drawSpell(this.battleEffects,mob.releasedSpell,this.clock,true)
   this.bursts=this.bursts.filter(effect=>effect.end>this.clock)
   if(!hero.preferences.effects)return
   for(const effect of this.bursts){
@@ -1165,3 +1163,5 @@ export class World extends Phaser.Scene {
   }
  }
 }
+
+

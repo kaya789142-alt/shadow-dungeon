@@ -1,4 +1,5 @@
 import {rangerBowMount} from './ranger-sockets'
+import {isIntegratedRangerFrame} from './ultra-visuals.js'
 import {rangerArt,rangerAtlases,rangerSets,rangerTexture,showcaseGearSlots} from './showcase'
 import { growthFrames, preloadRemaster, remasterAtlases, remasterGround, remasterProps } from './remaster-terrain'
 import { HeroMesh, meshPadding, rangerFrame } from './hero-mesh'
@@ -92,20 +93,23 @@ export class PortraitSprites {
  constructor(private scene:Phaser.Scene){this.mesh=new HeroMesh(scene)}
  equipment(worn:Record<number,Gear>,pose:HeroPose,direction:number,job:number){
   const body=this.images.get('hero')
-  if(!body||pose==='dead')return []
+  if(!body||pose==='dead'||isIntegratedRangerFrame(body.texture.key))return []
+  // Ranger atlases already contain clothing, boots, cloak and bow. Never attach
+  // inventory illustrations over a complete native frame; end() hides stale layers.
   const swinging=pose==='attack'||pose==='heavy'||pose==='combo'
   const motion=swinging?'strike':pose==='walk'||pose==='run'?'walk':'idle'
   const blend=swinging?swingMountProgress(pose,this.heroPoseAge):1
   const resting=swinging?photographedKit(worn,'idle',direction):[]
   const angle=body.rotation, sine=Math.sin(angle),cosine=Math.cos(angle),mirror=body.flipX?-1:1
   const slots:number[]=[]
-  for(const part of photographedKit(worn,motion,direction)){
+  for(const raw of photographedKit(worn,motion,direction)){
+   const part=job===1&&raw.slot===6?{...raw,x:direction>=3&&direction<=5?.58:.42,y:.38,size:.55,rotate:direction>=3&&direction<=5?-3:3}:raw
    if(part.slot===0&&job!==0&&job!==1)continue // The bow, staff and class blades are painted into the class art.
    // Rear detail art retains its original coat. Small parts stay clear of the back silhouette.
    const rear=direction>=5
    if(rear&&[2,3,4,7,8,9].includes(part.slot))continue
    const ranged=job===1?rangerTexture(part.slot,part.gear.grade):undefined
-   const rest=resting.find(item=>item.slot===part.slot)??part
+   const rest=job===1&&part.slot===6?part:resting.find(item=>item.slot===part.slot)??part
    const mount=ranged&&part.slot===0?rangerBowMount(body.texture.key,Number(body.frame.name),direction):undefined
    const x=mount?.[0]??Phaser.Math.Linear(rest.x,part.x,blend)
    const shieldRaise=pose==='block'&&part.slot===1?Math.sin(Math.min(1,this.heroPoseAge/.29)*Math.PI)*.10:0
@@ -133,6 +137,7 @@ export class PortraitSprites {
   }
   return slots
  }
+ get visibleWearLayers(){let count=0;for(const [key,image] of this.images)if(typeof key==='string'&&key.startsWith('hero-wear-')&&image.visible)count++;return count}
  begin(){this.drawn.clear()}
  end(){for(const [key,image] of this.images)if(!this.drawn.has(key))image.setVisible(false)}
  reset(){for(const image of this.images.values())image.destroy();this.images.clear();this.poses.clear();this.mesh.reset()}

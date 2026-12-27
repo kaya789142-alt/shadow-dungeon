@@ -36,7 +36,7 @@ try{
  }
  await loadScene(0,675,555)
  assert.equal((await save()).gold,484)
- assert.equal(loaded.size,30)
+ assert.equal(loaded.size,32)
  await shot('village')
  for(const [direction,keys] of directions.entries()){
   await page.keyboard.down('Shift')
@@ -62,5 +62,5 @@ try{
  await shot('combat')
  await page.waitForFunction(key=>!!JSON.parse(localStorage.getItem(key)).stats.kill,key)
  assert.deepEqual(failures,[])
- console.log('30 個重製資源、舊角色金幣、八方向雙跑格、施法與武器疊圖、過橋及擊殺通過')
+ console.log('32 個重製資源、舊角色金幣、八方向雙跑格、施法與武器疊圖、過橋及擊殺通過')
 }finally{await browser.close()}

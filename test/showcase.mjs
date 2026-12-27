@@ -43,6 +43,9 @@ try{
  await dialog.getByRole('button',{name:'換上月鋼巡弓'}).tap()
  await dialog.locator('.ranger-kit-portrait[data-set="1"]').waitFor({state:'visible'})
  await page.keyboard.press('Escape')
+ // Keep the manual-loot test independent of the default-on automatic pickup.
+ if((await read()).pickup.enabled)await button('切換自動拾取').tap()
+ assert.equal((await read()).pickup.enabled,false)
  const game=page.locator('#game')
  const angles=[['d'],['d','s'],['s'],['a','s'],['a'],['a','w'],['w'],['d','w']]
  for(const [direction,keys] of angles.entries()){

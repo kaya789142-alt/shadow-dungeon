@@ -1,3 +1,4 @@
+import {skillStats} from './skill-tree.js'
 import {rangerBowMount,rangerRelease,rangerReleaseFrame} from './ranger-sockets'
 import {rangerSets,rangerAtlases,showcaseGearSlots,rangerTexture} from './showcase'
 import {preloadBattleArt,renderBattleLoot} from './ultra-visuals.js'
@@ -470,12 +471,13 @@ export class World extends Phaser.Scene {
   if(!skill||!this.activePlay||this.blocked||this.dead||this.actionEvent)return
   if(!rank){this.callbacks.message('請先向技能導師學習 '+skill.name,'warn');return}
   if(this.cooldowns[index]>this.clock)return
-  if(this.hero.mp<skill.mana){this.callbacks.message('魔力不足','warn');return}
+  const casting=skillStats(job.skills,this.hero.skills,index)
+  if(this.hero.mp<casting.mana){this.callbacks.message('魔力不足','warn');return}
   const offensive=['hit','freeze','area','dash'].includes(skill.effect)
   const target=this.target??this.nearest(skill.range)
   const valid=target&&dist(this.hero,target)<=skill.range&&this.line(this.hero,target)
   if(offensive&&skill.effect!=='area'&&!valid){this.callbacks.message('目標不在技能範圍內','warn');return}
-  this.hero.mp-=skill.mana;this.cooldowns[index]=this.clock+skill.cooldown
+  this.hero.mp-=casting.mana;this.cooldowns[index]=this.clock+skill.cooldown
   if(valid&&target){this.heading=this.direction(target.x-this.hero.x,target.y-this.hero.y);this.facing=target.x<this.hero.x?-1:1}
   const heavy=(this.hero.job===0||this.hero.job===3)&&offensive
   this.setPose(heavy?'heavy':'cast',heavy?.39:.45)
@@ -486,14 +488,14 @@ export class World extends Phaser.Scene {
   const valid=target&&target.hp>0&&dist(this.hero,target)<=skill.range&&this.line(this.hero,target)
   record(this.hero,'cast');sound('magic')
   const zone=this.hero.zone
-  const stats=attributes(this.hero), boost=1+(rank-1)*.18
+  const stats=attributes(this.hero), mastery=skillStats(job.skills,this.hero.skills,index,rank), boost=mastery.boost
   if(skill.effect==='heal'){this.hero.hp=Math.min(stats.hp,this.hero.hp+stats.hp*skill.power*boost);this.burst(this.hero,0x94f0b9,65,undefined,'heal')}
   else if(skill.effect==='shield'){this.shield=skill.power;this.shieldUntil=this.clock+5*boost;this.burst(this.hero,0xffd27c,69)}
   else if(skill.effect==='stealth'){this.hiddenUntil=this.clock+5*boost;this.target=undefined;this.burst(this.hero,0xae82da,55)}
   else if(skill.effect==='summon'){this.pet={id:skill.power,end:this.clock+52*boost,x:this.hero.x-22,y:this.hero.y+15,hit:0};this.burst(this.hero,0x8feeb4,65)}
   else{
    const magic=this.hero.job===2||this.hero.job===4
-   const damage=(magic?stats.magic:stats.attack)*skill.power*boost
+   const damage=(magic?stats.magic:stats.attack)*skill.power*mastery.damageBoost
    const center=valid&&job.range>100?target:this.hero
    const victims=skill.effect==='area'?this.mobs.filter(m=>m.hp>0&&dist(center,m)<(job.range>100?115:skill.range)&&this.line(this.hero,m)):valid?[target]:[]
    if(skill.effect==='dash'&&valid){

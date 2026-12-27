@@ -9,7 +9,7 @@ export const categoryNames:Record<Category,string>={weapon:'武器',armor:'防�
 export const gearCategory=(gear:Gear):Category=>gear.slot===0?'weapon':'armor'
 export const itemCategory=(key:Material):Category=>key==='shard'?'quest':key==='book'||key==='weapon'||key==='armor'||key==='bless'||key==='protect'?'materials':'consumables'
 export type Drop={x:number;y:number; gold:number; material?:Material; gear?:Gear}
-export const defaultPickup={enabled:true,range:100,minGrade:0,groups:[...categories] as Category[]}
+export const defaultPickup={enabled:true,range:300,minGrade:0,groups:[...categories] as Category[]}
 export const compatibleGear=(hero:Hero,gear:Gear)=>gear.slot!==0||gear.job===hero.job
 export const jobRequirement=(gear:Gear)=>gear.slot===0?jobs[gear.job??0].name:'全職業'
 export const fullBag=(hero:Hero)=>hero.bag.length>=bagLimit

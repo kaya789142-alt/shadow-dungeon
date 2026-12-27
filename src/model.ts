@@ -154,7 +154,7 @@ export function decodeSave(json:string):Hero {
  const pickup=object(value.pickup)?value.pickup:{}
  hero.pickup={
   enabled:typeof pickup.enabled==='boolean'?pickup.enabled:defaultPickup.enabled,
-  range:finite(pickup.range,65,165)?pickup.range:defaultPickup.range,
+  range:finite(pickup.range,65,300)?pickup.range:defaultPickup.range,
   minGrade:integer(pickup.minGrade,0,5)?pickup.minGrade:defaultPickup.minGrade,
   groups:Array.isArray(pickup.groups)?[...new Set(pickup.groups.filter((part):part is Category=>categories.includes(part)))]:[...categories]
  }

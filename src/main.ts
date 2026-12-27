@@ -1,9 +1,10 @@
+import {renderSkillTree,skillTraining} from './skill-tree.js'
 import { setBonus } from './epic'
 import Phaser from 'phaser'
 import '@fontsource-variable/noto-sans-tc'
 import { achievementTitles, attributes, createHero, decodeSave, expNeeded, gearPower, load, makeGear, makeRelic, materials, record, rollover, save, spawn, upgrade, upgradeInfo } from './model'
 import { achievements, allMonsters, elements, gearName, jobs, materialNames, morphs, pets, quality, qualityColors, quests, relicForZone, rules, safeZone, slots, vendors, zoneRoutes, zones } from './data'
-import type { Gear, Material, Quest, Skill } from './data'
+import type { Gear, Material, Quest } from './data'
 import { entry, exit, HEIGHT, WIDTH } from './art'
 import { icon } from './icons'
 import { sound, unlock, volume } from './sound'
@@ -74,7 +75,7 @@ app.innerHTML=`
     <div class="log" aria-live="polite"><div class="log-head">${icon('chat',13)} 冒險紀錄</div><div id="log-lines"></div></div>
    </div>
    <div class="combat">
-    <div class="combat-tools">${action('pickup','拾取戰利品',icon('bag',14)+' <span>拾取</span> <kbd>E</kbd>','micro')}${action('auto','切換自動練功',icon('cross',14)+' <span>自動練功</span>','micro')}</div>
+    <div class="combat-tools">${action('auto-pickup','切換自動拾取',icon('bag',14)+' <span>自動拾取</span>','micro auto-loot')}${action('pickup','拾取戰利品',icon('bag',14)+' <span>拾取</span> <kbd>E</kbd>','micro')}${action('auto','切換自動練功',icon('cross',14)+' <span>自動練功</span>','micro')}</div>
     <div class="hotbar">${action('red','生命藥水',icon('flask',24)+'<b id="red-count">8</b><kbd>Q</kbd>','hot red')}${action('blue','魔力藥水',icon('flask',24)+'<b id="blue-count">6</b><kbd>R</kbd>','hot blue')}
     <span class="hot-divider"></span><div class="skills">${keyboard.map((key,i)=>action('cast:'+i,'技能 '+key,icon(skillIcons[i],21)+`<b id="cd-${i}"></b><kbd>${key}</kbd>`,'hot spell')).join('')}</div>
     ${action('attack','普通攻擊',icon('sword',32)+'<kbd>SPACE</kbd>','hot attack')}</div>
@@ -184,6 +185,11 @@ function paint(){
   button.setAttribute('aria-label',button.title)
   if(span.textContent!==(left>0?String(left):''))span.textContent=left>0?String(left):''
  })
+ const autoLoot=select('[data-action="auto-pickup"]')
+ autoLoot.classList.toggle('enabled',hero.pickup.enabled)
+ autoLoot.setAttribute('aria-pressed',String(hero.pickup.enabled))
+ const lootLabel=autoLoot.querySelector('span')
+ if(lootLabel&&lootLabel.textContent!=='自動拾取 '+(hero.pickup.enabled?'開':'關'))lootLabel.textContent='自動拾取 '+(hero.pickup.enabled?'開':'關')
  select('[data-action="auto"]').classList.toggle('enabled',world.auto)
  const boss=world.boss
  select('#boss').hidden=!boss
@@ -259,7 +265,7 @@ const stock=(id:string,limit:number)=>Math.max(0,limit-(hero.stock[id]??0))
 const gradeToday=()=>2+new Date().getDate()%3
 const available=(g:Gear)=>hero.bag.find(item=>item.uid===g.uid)||hero.worn[g.slot]
 const allGear=()=>[...hero.bag,...Object.values(hero.worn)]
-const sharedTitles:Record<string,string>={bag:'冒險背包',shield:'裝備欄',character:'角色資訊',skill:'職業技能',quest:'任務簿',shop:'燼燈市集',settings:'遊戲設定',travel:'王國地圖',trade:'整備與交易',forge:'燼燈鍛爐',vault:'公會倉庫',codex:'冒險圖鑑',death:'暗影降臨'}
+const sharedTitles:Record<string,string>={bag:'冒險背包',shield:'裝備欄',character:'角色資訊',skill:'職業技能樹',quest:'任務簿',shop:'燼燈市集',settings:'遊戲設定',travel:'王國地圖',trade:'整備與交易',forge:'燼燈鍛爐',vault:'公會倉庫',codex:'冒險圖鑑',death:'暗影降臨'}
 function openPanel(next:string){
  if(titleState!=='play')return
  if(!panel)previousFocus=document.activeElement as HTMLElement
@@ -312,6 +318,7 @@ function modal(body:string,extra=''){
 function renderPanel(){
  app.dataset.dock=titleState==='play'&&!!panel&&panel!=='death'?panelMode:'none'
  const root=select('#modal-root')
+ const previousSkillScroll=root.querySelector('.skill-tree-modal .panel-body')?.scrollTop??0
  const previousDeck=root.querySelector<HTMLElement>('.trade-deck')
  const scroll=previousDeck?Array.from(previousDeck.querySelectorAll('.trade-column'),node=>node.scrollTop):[]
  if(titleState==='roster'){
@@ -353,7 +360,8 @@ function renderPanel(){
   ${action(panelMode==='minimized'?'panel-expand':'panel-minimize',panelMode==='minimized'?'還原視窗':'縮小視窗',icon(panelMode==='minimized'?'expand':'minus',17),'small-icon')}
   ${action('close','關閉視窗',icon('close',17),'small-icon')}
  </div>`
- root.innerHTML=modal(`<div class="dialog-head"><h2>${sharedTitles[panel]}</h2>${controls}</div>${panelMode==='open'?'<div class="panel-body">'+renderBody()+'</div>':''}`,'dock-panel '+panelMode+(panel==='trade'?' trade-modal':panel==='travel'?' map-modal':''))
+ root.innerHTML=modal(`<div class="dialog-head"><h2>${sharedTitles[panel]}</h2>${controls}</div>${panelMode==='open'?'<div class="panel-body">'+renderBody()+'</div>':''}`,'dock-panel '+panelMode+(panel==='trade'?' trade-modal':panel==='travel'?' map-modal':panel==='skill'?' skill-tree-modal':''))
+ if(panel==='skill'){const body=root.querySelector('.panel-body');if(body)body.scrollTop=previousSkillScroll}
  if(panel==='trade')root.querySelectorAll('.trade-column').forEach((node,i)=>{node.scrollTop=scroll[i]??0})
 
 }
@@ -445,41 +453,16 @@ function renderBody(view=panel):string{
    <label class="volume-row">地面點擊 <select id="click-mode"><option value="move">移動與互動</option><option value="interact" ${hero.preferences.click==='interact'?'selected':''}>只互動，使用搖桿移動</option></select></label>
    <label class="toggle"><input id="shake" type="checkbox" ${hero.preferences.shake?'checked':''}> 啟用爆擊震動</label>
    ${[['damageText','傷害浮動文字'],['shadows','角色接地陰影'],['effects','戰鬥與環境特效']].map(([key,label])=>`<label class="toggle"><input type="checkbox" data-visual="${key}" ${hero.preferences[key as 'damageText'|'shadows'|'effects']?'checked':''}> ${label}</label>`).join('')}`)+group('音訊',`<label class="volume-row">主音量 <input id="master" type="range" min="0" max="1" step="0.05" value="${hero.preferences.master}"></label><label class="volume-row">背景音樂 <input id="music" type="range" min="0" max="1" step="0.05" value="${hero.music}"></label><label class="volume-row">遊戲音效 <input id="sfx" type="range" min="0" max="1" step="0.05" value="${hero.sfx}"></label><label class="volume-row">環境音量 <input id="ambience" type="range" min="0" max="1" step="0.05" value="${hero.preferences.ambience}"></label>`)+
-   group('自動拾取',`<label class="toggle"><input id="pickup-enabled" type="checkbox" ${hero.pickup.enabled?'checked':''}> 自動拾取有效範圍內的戰利品</label>
-   <label class="volume-row">拾取距離 <select id="pickup-range">${[65,100,135,165].map(value=>`<option value="${value}" ${value===hero.pickup.range?'selected':''}>${value}</option>`).join('')}</select></label>
+   group('自動拾取',`<label class="toggle"><input id="pickup-enabled" type="checkbox" ${hero.pickup.enabled?'checked':''}> 自動拾取有效範圍內的金幣、裝備及道具（背包滿時保留地面）</label>
+   <label class="volume-row">拾取距離 <select id="pickup-range">${[65,100,135,165,220,300].map(value=>`<option value="${value}" ${value===hero.pickup.range?'selected':''}>${value}</option>`).join('')}</select></label>
    <label class="volume-row">最低裝備品質 <select id="pickup-grade">${quality.map((label,i)=>`<option value="${i}" ${i===hero.pickup.minGrade?'selected':''}>${label}</option>`).join('')}</select></label>
    <div class="pickup-groups">${categories.map(key=>`<label class="toggle"><input type="checkbox" data-pickup-group="${key}" ${hero.pickup.groups.includes(key)?'checked':''}> ${categoryNames[key]}</label>`).join('')}</div>`)+group('本機存檔',`<div class="tabs">${button('save','儲存進度')}${button('export','匯出存檔')}${button('fullscreen','切換全螢幕')}${button('import','匯入存檔')}${button('home','返回首頁')}</div>`)+group('操作',help())+group('版本',row('暗影地下城 '+versionLabel,releaseDate+'（台灣） · '+release.id)+row('角色與場景資源','已載入 '+world.assetCount+' 張圖像 · Noto Sans TC'))
   case 'death':return `<div class="death">${icon('skull',44)}<p>你在暗影中倒下，失去 6% 的金幣。</p>${button('revive','在燼燈村復活','primary')}</div>`
   default:return ''
  }
 }
-const skillEffects:Record<Skill['effect'],string>={hit:'單體攻擊',area:'範圍攻擊',heal:'治療',shield:'減傷護盾',freeze:'攻擊並冰凍',dash:'突進打擊',stealth:'短暫隱身',summon:'召喚夥伴'}
-function skillValue(skill:Skill,rank:number){
- const boost=1+(Math.max(rank,1)-1)*.18
- if(skill.effect==='heal')return '恢復生命上限的 '+Math.round(skill.power*boost*100)+'%'
- if(skill.effect==='shield')return '減傷 '+Math.round(skill.power*100)+'% · '+(5*boost).toFixed(1)+' 秒'
- if(skill.effect==='stealth')return '隱身 '+(5*boost).toFixed(1)+' 秒'
- if(skill.effect==='summon')return '召喚 '+pets[skill.power][0]+' · '+Math.round(52*boost)+' 秒'
- return '攻擊倍率 ×'+(skill.power*boost).toFixed(2)+(skill.effect==='freeze'?' · 冰凍 '+(2.1*boost).toFixed(1)+' 秒':'')
-}
 function skillTree(village:boolean){
- const job=jobs[hero.job]
- const lanes=[
-  {label:'戰鬥',icons:job.skills.map((skill,index)=>({skill,index})).filter(({skill})=>['hit','area','freeze','dash'].includes(skill.effect))},
-  {label:'支援',icons:job.skills.map((skill,index)=>({skill,index})).filter(({skill})=>!['hit','area','freeze','dash'].includes(skill.effect))}
- ]
- return `<div class="skill-tree" style="--tree-accent:#${job.color.toString(16)}"><div class="tree-root">${job.glyph} ${job.name} · 可用技能書 ${hero.items.book} 本</div>
- <div class="tree-lanes">${lanes.filter(lane=>lane.icons.length).map(lane=>`<section class="tree-lane"><h3>${lane.label}</h3>${lane.icons.map(({skill,index})=>{
-  const rank=hero.skills[index],level=1+index*2,books=Math.max(1,rank)
-  const available=village&&hero.level>=level&&hero.items.book>=books&&rank<5
-  const state=rank===5?'已滿階':available?(rank?'可升級':'可學習'):rank?'已學習':'尚未解鎖'
-  return `<article class="tree-node ${available?'available':rank?'learned':'unlearned'}">
-   <div class="tree-heading">${icon(skillIcons[index],20)} <strong>${skill.name}</strong> ${badge(state)}</div>
-   <span>階級 ${rank}/5 · 鍵位 ${index+1} · ${skillEffects[skill.effect]}</span>
-   <span>${skillValue(skill,rank)}</span><span>${skill.mana} 魔力 · ${skill.cooldown} 秒冷卻</span>
-   ${rank===5?'':`<span>需求：等級 ${level} · 技能書 ${books} 本${village?'':' · 安全區域'}</span>`}
-   ${available?button('learn:'+index,(rank?'升級':'學習')+' · '+books+' 書','primary'):''}</article>`
- }).join('')}</section>`).join('')}</div></div>`+(village?button('books','向導師購買技能書'):'')
+ return renderSkillTree({job:jobs[hero.job],hero,village,icon,skillIcons,pets,button})
 }
 function help(){
  return '<p class="help-copy">方向鍵或 WASD 移動，按住 Shift 或將搖桿推到外圈可奔跑，也可點擊地面自動尋路。點擊魔物即可鎖定並自動追擊。</p><div class="help-keys"><span><kbd>SPACE</kbd> 普通攻擊</span><span><kbd>1–5</kbd> 職業技能</span><span><kbd>Q</kbd> 生命藥水</span><span><kbd>R</kbd> 魔力藥水</span><span><kbd>E</kbd> 拾取</span><span><kbd>ESC</kbd> 關閉視窗</span></div>'
@@ -631,7 +614,7 @@ function perform(key:string,element:HTMLElement){
   if(existing){if(switchCharacter(existing))start(true);return}
   const scout=createHero('林地斥候',1)
   Object.assign(scout,{zone:1,x:218,y:535,level:6,skills:[1,1,1,1,1]})
-  scout.pickup.enabled=false
+  scout.pickup.enabled=true
   scout.bag=showcaseGearSlots.map(slot=>makeGear(slot,2,1,slot===0?1:undefined,()=>.4))
   scout.worn=Object.fromEntries(showcaseGearSlots.map(slot=>[slot,makeGear(slot,0,1,slot===0?1:undefined,()=>.4)]))
   if(switchCharacter(scout)){start(true);openPanel('shield')}
@@ -667,6 +650,13 @@ function perform(key:string,element:HTMLElement){
  if(world.dead)return
  if(type==='attack'){world.attack();return}
  if(type==='cast'){world.cast(index);return}
+ if(type==='auto-pickup'){
+  if(world.blocked)return
+  hero.pickup.enabled=!hero.pickup.enabled
+  if(hero.pickup.enabled)hero.pickup.range=300
+  message(hero.pickup.enabled?'自動拾取已開啟 · 距離 300':'自動拾取已關閉')
+  storeProgress();paint();return
+ }
  if(type==='pickup'){world.pickup();return}
  if(type==='auto'){
   if(world.blocked)return
@@ -817,12 +807,11 @@ function perform(key:string,element:HTMLElement){
   const success=result==='強化成功'
   message(result,success?'gold':'warn');sound(success?'forge':'fail');world.burst(hero,success?0xefd084:0xff7c70,85)
   if(!available(selected))chosenGear=''
- }else if(type==='learn'&&village){
-  const rank=hero.skills[index]
-  if(rank===undefined||rank>=5)return
-  if(hero.level<1+index*2||hero.items.book<Math.max(1,rank)){message('等級或技能書不足','warn');return}
-  hero.items.book-=Math.max(1,rank);hero.skills[index]++;record(hero,'learn');sound('magic')
-  message('已修習 '+jobs[hero.job].skills[index].name,'gold')
+  }else if(type==='learn'){
+  const t=skillTraining(jobs[hero.job].skills,hero.skills,index,hero.level,hero.items.book,village)
+  if(!t.available){message(t.reason,'warn');return}
+  hero.items.book-=t.cost;hero.skills[index]=t.nextRank;record(hero,'learn');sound('magic')
+  message('已修習 '+jobs[hero.job].skills[index].name+' · 第 '+t.nextRank+' 階','gold')
  }else if(type==='accept'||type==='track'||type==='claim'){
   rollover(hero)
   const quest=quests.find(q=>q.id===id)

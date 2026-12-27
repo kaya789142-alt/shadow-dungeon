@@ -26,7 +26,56 @@
 #app .dialog:has(.ranger-kit-portrait) .doll{grid-template-columns:minmax(0,1fr) minmax(0,1.22fr) minmax(0,1fr);gap:7px}
 #app .dialog:has(.ranger-kit-portrait) .doll-slot{font-size:clamp(12px,1.3vw,15px)}
 #app .dialog:has(.ranger-doll){max-height:85%}
-#app .brand small::after{content:" · ULTRA 010";color:#edc48b}
+#app .brand small::after{content:" · ULTRA 011";color:#edc48b}
 
 #app .ranger-doll .ranger-wear-stack{display:none} /* Guard against a legacy layered portrait. */
 #app .ranger-reference-note{display:block;color:#c9b898;font-size:12px;line-height:1.4;margin-top:3px}
+
+/* ULTRA 011 — independent skill mastery tree, resumable scroll and touch targets. */
+#app .dock-panel.skill-tree-modal.open{justify-content:center;align-items:center;padding:8px}
+#app .dock-panel.skill-tree-modal.open .dialog{width:min(1080px,94vw);max-width:100%;max-height:92%;padding:12px 16px;background:linear-gradient(145deg,#24241e,#141817 55%,#1f1912);border-color:#a58a62;box-shadow:0 12px 80px #000d,inset 0 0 0 2px #e1bd7830}
+#app .skill-tree-modal .panel-body{overflow:auto;overscroll-behavior:contain;scrollbar-color:#956f43 #211b16;min-height:0;max-height:none}
+#app .skill-tree-v2{color:#e9e0cf;font-size:13px;line-height:1.38}
+#app .st-overview{display:flex;gap:10px;align-items:center;justify-content:space-between;background:#0e100fd9;border:1px solid #90754b66;border-radius:5px;padding:9px 12px}
+#app .st-overview strong{font-size:17px;color:#f2d6a1;display:block}
+#app .st-overview span{display:block;color:#c1b6a1}
+#app .st-books{display:flex;align-items:center;gap:12px;white-space:nowrap}
+#app .st-books b{font-size:19px;color:#eec784}
+#app .st-rule{padding:7px 2px;color:#bdb29d;font-size:13px}
+#app .st-branches{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:12px;align-items:start}
+#app .st-branch{min-width:0;border:1px solid color-mix(in srgb,var(--branch),#151614 62%);border-radius:6px;background:#10141390;padding:9px}
+#app .st-branch-head{padding:0 2px 8px;border-bottom:1px solid color-mix(in srgb,var(--branch),transparent 70%)}
+#app .st-branch-head h3{margin:0;font-size:17px;color:var(--branch)}
+#app .st-perk{display:block;font-size:14px;font-weight:700;color:#c2b8a7;margin:3px 0}
+#app .st-perk.active{color:var(--branch)}
+#app .st-milestones{display:flex;gap:5px;flex-wrap:wrap;color:#a8a59a;font-size:12px}
+#app .st-milestones span{border:1px solid #948a6c45;padding:2px 5px;border-radius:3px}
+#app .st-milestones .achieved{color:var(--branch);border-color:var(--branch)}
+#app .st-branch progress{width:100%;height:5px;accent-color:var(--branch);margin:4px 0 0}
+#app .st-nodes{display:grid;gap:8px;padding:9px 0 0 6px;border-left:1px solid color-mix(in srgb,var(--branch),transparent 50%);margin-left:5px}
+#app .st-node{position:relative;min-width:0;padding:8px;border:1px solid #8b81654d;border-radius:5px;background:linear-gradient(145deg,#2b2922,#191c1a 75%);box-shadow:0 2px 6px #0004}
+#app .st-node::before{content:'';position:absolute;left:-12px;top:24px;width:10px;height:1px;background:var(--branch)}
+#app .st-node.available{border-color:color-mix(in srgb,var(--branch),#3c3321 28%)}
+#app .st-node-head{display:flex;align-items:center;gap:7px}
+#app .st-node-head strong{font-size:15px;color:#f0e2c6;display:block;line-height:1.2}
+#app .st-node-head small,#app .st-stats small{display:block;font-size:12px;color:#bdb6a6}
+#app .st-icon{width:38px;height:38px;flex:0 0 38px;display:grid;place-items:center;background:#121715;border:1px solid var(--branch);border-radius:4px;color:var(--branch);overflow:hidden}
+#app[data-job="1"] .st-icon{background-image:url('/art-ultra/combat.webp');background-size:400% 200%}
+#app[data-job="1"] .st-icon svg{opacity:0}
+#app[data-job="1"] .st-icon[data-skill-icon="0"],#app[data-job="1"] .st-icon[data-skill-icon="2"]{background-position:33.3333% 0}
+#app[data-job="1"] .st-icon[data-skill-icon="1"]{background-position:0 0}
+#app[data-job="1"] .st-icon[data-skill-icon="3"]{background-position:100% 0}
+#app[data-job="1"] .st-icon[data-skill-icon="4"]{background-image:url('/art-v22/wolf.webp');background-size:contain;background-position:center}
+#app .st-rank{margin-left:auto;color:var(--branch);font-size:15px;white-space:nowrap}
+#app .st-pips{display:flex;gap:4px;margin:6px 0}
+#app .st-pips i{height:5px;flex:1;border-radius:2px;background:#090a09;border:1px solid #a48c5d45}
+#app .st-pips i.filled{background:var(--branch);border-color:var(--branch)}
+#app .st-desc{color:#d4cbb9;font-size:13px;margin:6px 0}
+#app .st-stats{display:grid;grid-template-columns:1fr 1fr;gap:5px;padding:6px;background:#090e0da0;border-radius:4px}
+#app .st-stats b{display:block;font-size:13px;font-weight:600;overflow-wrap:anywhere;color:#e4dac7}
+#app .st-stats .st-next b{color:var(--branch)}
+#app .st-meta,#app .st-require{font-size:12px;color:#bfb7a7;margin:5px 0}
+#app .st-learn{width:100%;min-height:35px;font-size:13px;margin-top:2px}
+#app .st-learn:disabled{opacity:.6;cursor:default}
+#app .st-max{color:var(--branch);font-weight:700;padding:6px 0 0}
+@media(max-width:680px){#app .dock-panel.skill-tree-modal.open .dialog{width:96vw;max-height:94%;padding:8px}#app .st-branches{grid-template-columns:1fr}#app .st-overview{align-items:flex-start;flex-wrap:wrap}#app .st-books{width:100%;justify-content:space-between}}

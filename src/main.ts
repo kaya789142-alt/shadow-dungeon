@@ -1,3 +1,4 @@
+import {equipBestEquipment,rawCombatScore} from './best-equipment.js'
 import {pruneGroundDrops} from './loot-lifetime.js'
 import {renderSkillTree,skillTraining} from './skill-tree.js'
 import { setBonus } from './epic'
@@ -385,7 +386,7 @@ function renderBody(view=panel):string{
     '<span class="gear-label">'+itemIcon(iconCell(m))+materialNames[m]+'</span>','持有 × '+hero.items[m],
     (['red','blue','home','warp','blink','morph'].includes(m)?button(m==='home'?'home-item':m,'使用'):'')+
     button('lock:'+m,materialLocked(hero,m)?'解除鎖定':'鎖定'))).join('')
-   return `<div class="bag-summary"><b>裝備槽 ${hero.bag.length}/${bagLimit}</b>${button('sort-bag','自動排序')}</div><label class="sale-filter">排序方式 <select id="bag-sort">${Object.entries(sortLabels).map(([id,label])=>`<option value="${id}" ${bagSort===id?'selected':''}>${label}</option>`).join('')}</select></label><div class="tabs bag-tabs">${tabs}</div>`+
+   return `<div class="bag-summary"><b>裝備槽 ${hero.bag.length}/${bagLimit}</b>${button('sort-bag','自動排序')}</div><div class="best-equip-bar">${button('equip-best','一鍵穿戴最佳裝備','primary')}</div><label class="sale-filter">排序方式 <select id="bag-sort">${Object.entries(sortLabels).map(([id,label])=>`<option value="${id}" ${bagSort===id?'selected':''}>${label}</option>`).join('')}</select></label><div class="tabs bag-tabs">${tabs}</div>`+
     (panel!=='trade'&&compareGear?renderComparison(hero.bag.find(g=>g.uid===compareGear)):'')+
     (gearRows?group('裝備',wrap(gearRows)):'')+(itemRows?group('道具堆疊',wrap(itemRows)):'')+
     (!gearRows&&!itemRows?empty('此分類沒有道具。'):'')
@@ -485,7 +486,7 @@ function renderComparison(gear?:Gear){
 
 }
 function combatScore(stats:ReturnType<typeof attributes>){
- return Math.round(Math.max(stats.attack,stats.magic)+stats.defense+stats.hp*.15+stats.mp*.1+stats.leech*100)
+ return Math.round(rawCombatScore(stats))
 }
 function orderedGear(){
  const bag=[...hero.bag]
@@ -510,7 +511,7 @@ function paperDoll(){
  const gear=hero.worn[selectedSlot], job=jobs[hero.job], stats=attributes(hero), set=setBonus(hero.worn)
  const rangerSet=hero.job===1?rangerPortrait(hero.worn):null
  const kitButtons=hero.job===1?`<div class="showcase-kits">${['林地皮甲','月鋼巡弓'].map((name,index)=>button('ranger-kit:'+index,'換上'+name,'quiet')).join('')}</div>`:''
- return kitButtons+`<div class="doll-stats">戰力指標 ${combatScore(stats)} · 物攻 ${Math.round(stats.attack)} · 魔攻 ${Math.round(stats.magic)} · 防禦 ${Math.round(stats.defense)}</div>
+ return `<div class="best-equip-bar">${button('equip-best','一鍵穿戴最佳裝備','primary')}</div>`+kitButtons+`<div class="doll-stats">戰力指標 ${combatScore(stats)} · 物攻 ${Math.round(stats.attack)} · 魔攻 ${Math.round(stats.magic)} · 防禦 ${Math.round(stats.defense)}</div>
   <div class="doll"><div class="doll-slots">${[2,3,4,9,5].map(slotCard).join('')}</div>
   <div class="doll-portrait"><div class="doll-figure ${hero.job===0?'sample-doll':hero.job===1?'ranger-doll':''}">${hero.job===1?(rangerSet!==null?`<img class="ranger-kit-portrait" data-set="${rangerSet}" src="${import.meta.env.BASE_URL}art-ultra/kit-${rangerSet}.webp" alt="妖精完整套裝示意">`:`<img class="ranger-kit-portrait ranger-reference" src="${import.meta.env.BASE_URL}art-ultra/kit-0.webp" alt="妖精基本外觀示意">`):`${hero.job===0?photographedDoll(hero.worn,true):''}<img src="${playerArt(hero.job)}" alt="">${hero.job===0?photographedDoll(hero.worn,false):equipmentLayers(hero.job,hero.worn)}`}</div><span>${escape(hero.name)} · ${job.name}${hero.job===1&&rangerSet===null?'<small class="ranger-reference-note">混搭裝備以欄位為準</small>':''}</span></div>
   <div class="doll-slots">${[0,1,6,7,8].map(slotCard).join('')}</div></div>`+
@@ -747,6 +748,13 @@ function perform(key:string,element:HTMLElement){
   return
  }
  if(type==='quest-filter'){questFilter=id;renderPanel();return}
+ if(type==='equip-best'){
+  const result=equipBestEquipment(hero,gearPower,attributes,slots.length)
+  if(!result.changes){message('已是目前最佳可穿戴裝備','gold');return}
+  compareGear='';record(hero,'equip',result.changes);sound('loot')
+  message('已更換 '+result.changes+' 件裝備 · 戰力 '+Math.round(result.before)+' → '+Math.round(result.after),'gold')
+  storeProgress();paint();renderPanel();return
+ }
  if(type==='ranger-kit'&&hero.job===1&&(index===0||index===1)){
   const fits=(item:Gear)=>Number(item.grade>=2)===index
   const selection=showcaseGearSlots.map(slot=>{
@@ -960,3 +968,4 @@ document.addEventListener('visibilitychange',()=>{
  if(document.hidden){stick=undefined;world.joystick={x:0,y:0};knob.style.transform=''}
 })
 trackRelease(storeProgress,()=>message('新版已就緒。請先匯出目前存檔，再重新載入。','warn'))
+

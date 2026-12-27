@@ -147,7 +147,7 @@ test('partial pickup keeps full-bag and filtered gear on the ground without dupl
  const gear=makeGear(3,3,5)
  const drop={x:805,y:520,gold:31,material:'red' as const,gear}
  hero.drops[0]=[drop]
- assert.deepEqual(collectDrop(hero,drop,true),{gold:31,material:'red',gear:undefined,full:true})
+ assert.deepEqual(collectDrop(hero,drop,true),{gold:31,soldGold:0,material:'red',gear:undefined,full:true})
  assert.equal(hero.gold,211)
  assert.equal(hero.items.red,9)
  assert.equal(hero.drops[0][0].gear?.uid,gear.uid)
@@ -232,4 +232,13 @@ test('animation contact drives projectile and melee timelines',async()=>{
  assert.equal(attackFrame(.225),'recover')
  assert.ok(attackDuration(false)>.22)
  assert.ok(attackDuration(true)>meleeContact+flightToContact)
+})
+
+
+test('ULTRA 012 opt-in auto sale persists and missing legacy setting stays off',()=>{
+ const hero=createHero('自動出售驗證',1)
+ const old=JSON.parse(JSON.stringify(hero));delete old.pickup.autoSellLow
+ assert.equal(decodeSave(JSON.stringify(old)).pickup.autoSellLow,false)
+ hero.pickup.autoSellLow=true
+ assert.equal(decodeSave(JSON.stringify(hero)).pickup.autoSellLow,true)
 })

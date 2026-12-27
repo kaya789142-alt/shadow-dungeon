@@ -442,11 +442,12 @@ function renderBody(view=panel):string{
    const tracked=quests.find(quest=>quest.id===hero.tracking&&hero.quests[quest.id]!==undefined&&!hero.claims[quest.id])
    const objective=tracked?.zone??(tracked&&['move','equip','forge','learn'].includes(tracked.event)?0:undefined)
    const first=zones[mapSelection]?mapSelection:hero.zone
-   const order=[first,...zones.map((_,i)=>i).filter(i=>i!==first)]
+   const order=[first]
+   const tabs='<div class="region-tabs" aria-label="區域分頁">'+zones.map(([name,level],i)=>'<button type="button" data-action="map-zone:'+i+'" aria-pressed="'+(first===i)+'" class="'+(first===i?'selected':'')+'">'+name+'<small>Lv. '+level+'</small></button>').join('')+'</div>'
    return group('艾瑟蘭王國',realmChart(hero.zone,objective,hero.explored,mapSelection)+
     order.map(i=>{const [name,level,,,,description]=zones[i];return row(name+' '+badge(i===hero.zone?'所在區域':hero.explored[i]?.length?'已探索 · 等級 '+level:'未探索 · 等級 '+level),description,
      i!==hero.zone&&hero.level>=level?(nextDirection(hero.zone,i,hero.level)?button('road-to:'+i,'沿路步行'):'')+
-     (village||hero.items.warp>0?button('travel-to:'+i,village?'傳送':'卷軸傳送'):''):'' )}).join(''))+(village?button('restore','在燼燈泉休息'):'')
+     (village||hero.items.warp>0?button('travel-to:'+i,village?'傳送':'卷軸傳送'):''):'' )}).join('')+tabs)+(village?button('restore','在燼燈泉休息'):'')
   }
   case 'codex':return group('成就',achievements.map(a=>row(a.name,a.description,badge(Math.min(hero.stats[a.event]??0,a.count)+' / '+a.count))).join(''))+
    group('變身圖鑑',morphs.map(([name,,move,atk],i)=>row(name,'移速 '+Math.round(move*100)+'% · 攻速 '+Math.round(atk*100)+'%',hero.morphs.includes(i)?button('morph:'+i,'變身'):badge('未解鎖'))).join(''))+
@@ -968,4 +969,5 @@ document.addEventListener('visibilitychange',()=>{
  if(document.hidden){stick=undefined;world.joystick={x:0,y:0};knob.style.transform=''}
 })
 trackRelease(storeProgress,()=>message('新版已就緒。請先匯出目前存檔，再重新載入。','warn'))
+
 

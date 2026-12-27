@@ -3,6 +3,7 @@ import {skillStats} from './skill-tree.js'
 import {rangerBowMount,rangerRelease,rangerReleaseFrame} from './ranger-sockets'
 import {rangerSets,rangerAtlases,showcaseGearSlots,rangerTexture} from './showcase'
 import {preloadBattleArt,renderBattleLoot} from './ultra-visuals.js'
+import {bossSpells,bossTell,spellHits,drawSpell,attackTiming,enemyOffset,enemyAttackPoint,type BossTell} from './enemy-combat.js'
 import { paintSteelContact } from './remaster-combat'
 import { LandscapeLight } from './remaster-light'
 import { isRemastered, remasterAtlases, remasterGround, remasterProps, riverCrossing, riverEdge } from './remaster-terrain'
@@ -28,7 +29,7 @@ import type { Direction } from './overworld'
 import { sampleActors, sampleGround } from './art-sample'
 import { artKeys, creatureArt, heroArt, missingPortraits, motionKeys, performanceAtlases, PortraitSprites, preloadPortraits, townArt } from './portrait-sprites'
 
-type Monster={definition:typeof allMonsters[number]; x:number;y:number; home:Point; hp:number; max:number; hitAt:number; sleep:number; frozen:number; angry:boolean; hurt:number; impact?:number; windup?:number; tell?:{end:number;x:number;y:number; angle:number; phase:number}}
+type Monster={definition:typeof allMonsters[number]; x:number;y:number; home:Point; hp:number; max:number; hitAt:number; sleep:number; frozen:number; angry:boolean; hurt:number; impact?:number; windup?:number; tell?:BossTell;spellCount?:number;strikeAngle?:number;releasedSpell?:BossTell}
 const defenseReach=(def:Monster['definition'])=>def.ranged?139:def.boss?76:38
 type Strike='slash'|'arrow-impact'|'arrow'|'spell'|'ring'|'frost'|'flame'|'lightning'|'heal'
 const traps=[{x:545,y:531},{x:963,y:554}]
@@ -214,6 +215,7 @@ export class World extends Phaser.Scene {
   const camera=this.cameras.main
   if(!shift&&!shiftY)this.journey=undefined
   const center={x:camera.scrollX+camera.width/2,y:camera.scrollY+camera.height/2}
+  for(const mob of this.mobs??[]){mob.tell=undefined;mob.windup=undefined;mob.releasedSpell=undefined;mob.impact=undefined}
   this.hero.zone=zone
   this.portraits.reset()
   this.lastCombat=-10
@@ -546,7 +548,7 @@ export class World extends Phaser.Scene {
  }
   private kill(mob:Monster){
   const def=mob.definition, hero=this.hero
-  mob.sleep=this.riftGuards.includes(mob)?Infinity:this.clock+(def.rank==='世界魔王'?125:def.boss?46:def.rank==='稀有'?35:14);mob.tell=undefined
+  mob.sleep=this.riftGuards.includes(mob)?Infinity:this.clock+(def.rank==='世界魔王'?125:def.boss?46:def.rank==='稀有'?35:14);mob.tell=undefined;mob.windup=undefined;mob.releasedSpell=undefined
   if(def.rank==='世界魔王')hero.stats.eclipseRespawn=Math.floor(Date.now()/1000)+125
   if(this.target===mob)this.target=undefined
   const first=!hero.bestiary[def.id]
@@ -669,21 +671,6 @@ export class World extends Phaser.Scene {
    this.dead=true;this.actionEvent=undefined;this.setPose('dead',.60);this.auto=false;this.hero.gold=Math.floor(this.hero.gold*.94);sound('death');this.callbacks.death()
   }
  }
- private hazard(mob:Monster, p:Point){
-  const t=mob.tell!
-  const dx=p.x-t.x,dy=p.y-t.y,cos=Math.cos(t.angle),sin=Math.sin(t.angle)
-  const along=dx*cos+dy*sin, across=dx*-sin+dy*cos
-  const length=145+t.phase*23
-  switch(mob.definition.pattern){
-   case 0:return Math.hypot(dx,dy)<115+t.phase*22
-   case 1:return along>=0&&along<length+45&&Math.abs(across)<32+t.phase*7
-   case 2:return Math.hypot(dx,dy)<length&&Math.hypot(dx,dy)>43
-   case 3:return Math.hypot(dx,dy)<length&&(Math.abs(dx)<37||Math.abs(dy)<37)
-   case 6:return along>=0&&along<length+70&&Math.abs(across)<25+along*.28
-   case 5:return Math.hypot(dx,dy)<length+36&&(Math.abs(dx)<25+t.phase*11||Math.abs(dy)<25+t.phase*11||Math.hypot(dx,dy)>105)
-   default:return Math.hypot(dx,dy)<length&&Math.abs(Math.atan2(across,along))<.68+t.phase*.18
-  }
- }
  private think(mob:Monster,dt:number){
   if(mob.hp<=0){
    if(this.clock>=mob.sleep){Object.assign(mob,mob.home);mob.hp=mob.max;mob.angry=false;mob.windup=undefined;mob.hitAt=this.clock+1}
@@ -691,9 +678,9 @@ export class World extends Phaser.Scene {
   }
   if(mob.tell){
    if(this.clock>=mob.tell.end){
-    mob.impact=this.clock+.19
-    if(this.hazard(mob,this.hero))this.hurt(mob,2.3+mob.tell.phase*.55)
-    this.burst(mob,0xff7668,130);mob.tell=undefined;sound('hit')
+    const spell=mob.tell;mob.impact=this.clock+.36;mob.releasedSpell={...spell,released:this.clock};mob.tell=undefined
+    if(spellHits(spell,this.hero))this.hurt(mob,2.3+spell.phase*.55)
+    sound('magic')
    }
    return
   }
@@ -701,15 +688,14 @@ export class World extends Phaser.Scene {
   if(mob.windup!==undefined){
    if(this.clock<mob.windup)return
    mob.windup=undefined
-   mob.impact=this.clock+.19
-   const reach=defenseReach(mob.definition)
-   if(dist(mob,this.hero)<=reach+12&&this.line(mob,this.hero)){
-    this.hurt(mob,mob.definition.rank==='精英'?1.4:mob.definition.rank==='稀有'?1.2:1)
-    this.burst(this.hero,mob.definition.color,21,mob.definition.ranged?mob:undefined)
-   }
+   mob.impact=this.clock+.36
+   const reach=defenseReach(mob.definition), aim=enemyAttackPoint(mob,reach), hit=dist(mob,this.hero)<=reach+12&&this.line(mob,this.hero)&&Math.abs(Math.atan2(Math.sin(angle(mob,this.hero)-(mob.strikeAngle??0)),Math.cos(angle(mob,this.hero)-(mob.strikeAngle??0))))<1.1
+   if(hit)this.hurt(mob,mob.definition.rank==='精英'?1.4:mob.definition.rank==='稀有'?1.2:1)
+   this.burst(hit?this.hero:aim,mob.definition.color,38,mob,mob.definition.ranged?'spell':'slash')
    return
   }
   const d=dist(mob,this.hero), home=dist(mob,mob.home), def=mob.definition
+  if((mob.impact??0)>this.clock)return
   if(d<(def.boss?249:136)&&this.hiddenUntil<=this.clock)mob.angry=true
   if(home>420||d>465||this.hiddenUntil>this.clock)mob.angry=false
   if(!mob.angry){
@@ -718,10 +704,9 @@ export class World extends Phaser.Scene {
   }
   const phase=mob.hp<mob.max*.35?2:mob.hp<mob.max*.67?1:0
   if(def.boss&&d<242&&this.clock>mob.hitAt){
-   const center=def.pattern===2||def.pattern===0?this.hero:mob
-   mob.tell={end:this.clock+(1.32-phase*.15),x:center.x,y:center.y,angle:angle(mob,this.hero),phase}
-   mob.hitAt=this.clock+3.3-phase*.37
-   if(phase===2&&Math.random()<.44)this.callbacks.message(def.name+' 正在聚集暗影','warn')
+   mob.tell=bossTell(mob,this.hero,phase,this.clock);mob.strikeAngle=mob.tell.angle
+   mob.hitAt=this.clock+3.7-phase*.37
+   this.callbacks.message(def.name+' · '+bossSpells[mob.tell.spell].name+'！','warn')
    return
   }
   const range=defenseReach(def)
@@ -729,7 +714,7 @@ export class World extends Phaser.Scene {
    const a=angle(mob,this.hero), speed=(def.boss?79:76)+phase*9+this.hero.zone*1.7
    for(const offset of [0,.8,-.8,1.55,-1.55])if(this.walk(mob,Math.cos(a+offset)*speed*dt,Math.sin(a+offset)*speed*dt))break
   }else if(this.clock>mob.hitAt){
-   mob.windup=this.clock+(def.ranged?.34:.23)
+   mob.strikeAngle=angle(mob,this.hero);mob.windup=this.clock+attackTiming(def)
    mob.hitAt=mob.windup+1.05
   }
  }
@@ -978,13 +963,7 @@ export class World extends Phaser.Scene {
    g.fillStyle(0xe7b460).fillRect(chest.x-2,chest.y-11,4,5)
   }
   renderBattleLoot(this,g,this.loot,hero,gearName,materialNames,qualityColors,rangerTexture)
-  for(const mob of this.mobs){
-   if(!mob.tell)continue
-   const t=mob.tell
-   for(let y=t.y-195;y<t.y+195;y+=10)for(let x=t.x-195;x<t.x+195;x+=10){
-    if(this.hazard(mob,{x,y}))g.fillStyle(0xff7065,.16+.08*Math.sin(this.previewFrames*12)).fillRect(x,y,9,9)
-   }
-  }
+  for(const mob of this.mobs)if(mob.hp>0&&mob.tell)drawSpell(g,mob.tell,this.clock)
   const focus=this.target?.hp?this.target:this.boss
   this.worldText.target(focus&&{x:focus.x,y:focus.y-(focus.definition.boss?150:104)},focus?focus.definition.name+' · 等級 '+focus.definition.level:'')
   this.worldText.update(this.cameras.main,this.previewFrames,this.display?.ratio??1,hero)
@@ -1020,7 +999,8 @@ export class World extends Phaser.Scene {
     if(d.rank==='精英'&&mob.hp>0)g.lineStyle(1,0xe6af77,.8).strokeEllipse(mob.x,mob.y,39,15)
     if(this.target===mob)g.lineStyle(2,0xf0a572,.9).strokeEllipse(mob.x,mob.y+2,d.boss?62:36,13)
     const pose:Pose=mob.hp<=0?'dead':mob.hurt>this.clock?'hurt':mob.tell?'cast':mob.windup!==undefined?'attack':mob.angry?'walk':'idle'
-    const facing=this.direction(hero.x-mob.x,hero.y-mob.y)
+    const attackAngle=mob.tell?.angle??mob.strikeAngle,locked=(mob.windup!==undefined||mob.tell||(mob.impact??0)>this.clock)&&attackAngle!==undefined
+    const facing=locked?this.direction(Math.cos(attackAngle!),Math.sin(attackAngle!)):this.direction(hero.x-mob.x,hero.y-mob.y)
     const art=creatureArt(d.name,d.zone,d.boss), height=d.boss?122:(art==='slime'||art==='remaster-growth')?46:art==='spider'?61:74
     if(mob.windup!==undefined){
      g.lineStyle(2,0xffc784,.75).strokeEllipse(mob.x,mob.y+1,33,13)
@@ -1028,7 +1008,8 @@ export class World extends Phaser.Scene {
     }
     if(hero.preferences.shadows)g.fillStyle(0x100d16,.48).fillEllipse(mob.x,mob.y+1,height*.61,height*.23)
     const impact=(mob.impact??0)>this.clock
-    this.portraits.draw(mob,art,mob.x,mob.y,height,impact&&pose==='walk'?'attack':pose,this.previewFrames+d.id*.4,facing,undefined,undefined,impact)
+    const offset=enemyOffset(mob,this.clock)
+    this.portraits.draw(mob,art,mob.x+offset.x,mob.y+offset.y,height,impact&&mob.hp>0&&pose!=='hurt'?'attack':pose,this.previewFrames+d.id*.4,facing,undefined,undefined,impact)
     if(mob.hp>0&&(this.target===mob||mob.angry)){
      const width=d.boss?78:39,y=mob.y-height-7
      g.fillStyle(0x211824).fillRect(mob.x-width/2,y,width,4)
@@ -1093,6 +1074,7 @@ export class World extends Phaser.Scene {
   const layers=String(this.portraits.visibleWearLayers)
   if(this.viewportNode.dataset.wearLayers!==layers)this.viewportNode.dataset.wearLayers=layers
   this.battleEffects.clear()
+  for(const mob of this.mobs)if(mob.hp>0&&mob.releasedSpell&&this.clock-(mob.releasedSpell.released??0)<.48)drawSpell(this.battleEffects,mob.releasedSpell,this.clock,true)
   this.bursts=this.bursts.filter(effect=>effect.end>this.clock)
   if(!hero.preferences.effects)return
   for(const effect of this.bursts){
@@ -1169,3 +1151,4 @@ export class World extends Phaser.Scene {
   }
  }
 }
+

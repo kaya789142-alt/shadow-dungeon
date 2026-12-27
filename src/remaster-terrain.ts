@@ -1,5 +1,5 @@
 import type Phaser from 'phaser'
-import {remasteredZones,mapOffset,campClearing,campScenery} from './map-detail.js'
+import {remasteredZones,mapOffset,campClearing,campScenery,cemeteryStone,cemeteryScenery} from './map-detail.js'
 import { regionHeight, regionWidth, roadX, roadY } from './overworld.ts'
 
 const width=regionWidth,height=regionHeight
@@ -44,7 +44,7 @@ export function terrainWeights(x:number,y:number,zone:number){
  const offset=mapOffset(zone,width,height)
  const d=roadway(x,y,zone)+noise(x+offset.x,y+offset.y)
  // Stone road gives way gradually to the shared woodland trail before the eastern boundary.
- const plaza=zone===0?Math.max(smooth((16-plazaShape(x,y))/32),smooth((7-d)/18))*smooth((width-x)/210):0
+ const plaza=zone===0?Math.max(smooth((16-plazaShape(x,y))/32),smooth((7-d)/18))*smooth((width-x)/210):zone===3?cemeteryStone(x,y):0
  const trail=Math.max(smooth((19-d)/31),zone===2?campClearing(x,y):0)*(1-plaza)
  const river=zone===1?smooth((8-riverEdge(x,y))/18):0
  return [trail,plaza,river]
@@ -97,10 +97,11 @@ export function paintRemasterGround(scene:Phaser.Scene,c:CanvasRenderingContext2
  }
  // An identical ambient base on both regions removes the rectangular lighting seam.
  c.fillStyle='rgba(9,18,25,.09)';c.fillRect(0,0,width,height)
- const lightX=zone===0?760:zone===2?825:435, radius=zone===0?590:380
+ const lightX=zone===0?760:zone===2?825:zone===3?850:435, radius=zone===0?590:380
  const breakLight=c.createRadialGradient(lightX,480,25,lightX,480,radius)
  breakLight.addColorStop(0,'rgba(255,220,155,.19)');breakLight.addColorStop(1,'rgba(255,220,155,0)')
  c.fillStyle=breakLight;c.fillRect(0,0,width,height)
+ if(zone===3){const mist=c.createLinearGradient(0,0,width,0);mist.addColorStop(0,'rgba(30,42,56,0)');mist.addColorStop(.28,'rgba(30,42,56,.08)');mist.addColorStop(.65,'rgba(30,42,56,.23)');mist.addColorStop(1,'rgba(30,42,56,.12)');c.fillStyle=mist;c.fillRect(0,0,width,height)}
  c.restore()
 }
 
@@ -160,12 +161,12 @@ export function drawRemasteredLandscape(scene:Phaser.Scene,zone:number,random:()
    c.restore()
   }
  }
- const props=zone===0?village:zone===2?campScenery(random):woodland(random)
+ const props=zone===0?village:zone===2?campScenery(random):zone===3?cemeteryScenery(random):woodland(random)
  const foreground:{x:number;y:number;sprite:Phaser.GameObjects.Image}[]=[]
  const obstacles:{x:number;y:number;r:number}[]=[]
  const silhouettes=new Map<string,HTMLCanvasElement>()
  for(const prop of props){
-  const key='remaster-'+prop.name
+  const key=prop.name==='tomb'?'tomb':'remaster-'+prop.name
   const image=scene.textures.get(key).getSourceImage() as HTMLImageElement
   const tall=prop.size, wide=tall*image.naturalWidth/image.naturalHeight
   let shadow=silhouettes.get(key)
@@ -193,3 +194,4 @@ export function drawRemasteredLandscape(scene:Phaser.Scene,zone:number,random:()
  c.setTransform(1,0,0,1,0,0);texture.refresh()
  return {world:scene.add.image(0,0,'map-'+zone).setOrigin(0).setDisplaySize(width,height).setDepth(-2),obstacles,foreground}
 }
+

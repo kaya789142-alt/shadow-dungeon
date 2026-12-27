@@ -26,12 +26,12 @@
 #app .dialog:has(.ranger-kit-portrait) .doll{grid-template-columns:minmax(0,1fr) minmax(0,1.22fr) minmax(0,1fr);gap:7px}
 #app .dialog:has(.ranger-kit-portrait) .doll-slot{font-size:clamp(12px,1.3vw,15px)}
 #app .dialog:has(.ranger-doll){max-height:85%}
-#app .brand small::after{content:" · ULTRA 012";color:#edc48b}
+#app .brand small::after{content:" · ULTRA 014";color:#edc48b}
 
 #app .ranger-doll .ranger-wear-stack{display:none} /* Guard against a legacy layered portrait. */
 #app .ranger-reference-note{display:block;color:#c9b898;font-size:12px;line-height:1.4;margin-top:3px}
 
-/* ULTRA 012 — independent skill mastery tree, resumable scroll and touch targets. */
+/* ULTRA 014 — independent skill mastery tree, resumable scroll and touch targets. */
 #app .dock-panel.skill-tree-modal.open{justify-content:center;align-items:center;padding:8px}
 #app .dock-panel.skill-tree-modal.open .dialog{width:min(1080px,94vw);max-width:100%;max-height:92%;padding:12px 16px;background:linear-gradient(145deg,#24241e,#141817 55%,#1f1912);border-color:#a58a62;box-shadow:0 12px 80px #000d,inset 0 0 0 2px #e1bd7830}
 #app .skill-tree-modal .panel-body{overflow:auto;overscroll-behavior:contain;scrollbar-color:#956f43 #211b16;min-height:0;max-height:none}
@@ -85,3 +85,6 @@
 /* One-tap gear upgrade, same action from the equipment and inventory panels. */
 .best-equip-bar{display:flex;align-items:center;justify-content:stretch;margin:2px 0 9px}
 .best-equip-bar button{flex:1;min-height:44px;font-size:14px;white-space:normal}
+
+
+#app .region-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:8px 0 12px}#app .region-tabs button{min-height:44px;border:1px solid #8a765266;background:#1f2420;color:#e2d8c6;border-radius:4px;font:inherit;font-size:13px;line-height:1.2;padding:5px 3px;white-space:normal}#app .region-tabs button small{display:block;color:#c5b38a;font-size:11px;margin-top:3px}#app .region-tabs button.selected{border-color:#dcb775;background:#493b27;color:#fff1cf}#app .map-modal .panel-body{overscroll-behavior:contain;overflow:auto;min-height:0} @media(max-width:680px){#app .region-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}}

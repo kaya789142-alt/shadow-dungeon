@@ -1,5 +1,5 @@
 // Shared deterministic scenery and blend weights for adjacent world tiles.
-export const remasteredZones=[0,1,2];
+export const remasteredZones=[0,1,2,3];
 export const mapOffset=(zone,width=1500,height=1024)=>({x:(zone%8)*width,y:(zone<8?1:0)*height});
 const smooth=v=>{const t=Math.max(0,Math.min(1,v));return t*t*(3-2*t)};
 export const campClearing=(x,y)=>smooth((1-Math.hypot((x-819)/365,(y-532)/215))*3.2)*.58;
@@ -27,6 +27,20 @@ export function campScenery(random){
   const name=tree?(random()<.48?'fir':random()<.48?'beech':'oak-variant'):random()<.48?'ferns':random()<.64?'rocks':'fallen';
   const size=tree?112+random()*78:name==='ferns'?32+random()*19:38+random()*32;
   objects.push({name,x,y,size,collision:tree?12+size*.048:name==='ferns'?0:12,layer:name!=='ferns',flip:random()>.5});
+ }
+ return objects;
+}
+
+export const cemeteryStone=(x,y)=>smooth(x/240)*Math.max(.48*smooth((1-Math.hypot((x-825)/560,(y-535)/360))*2),.94*smooth((40-Math.abs(y-535))/33));
+export function cemeteryScenery(random){
+ const objects=[{name:'gate',x:115,y:540,size:108,collision:0,layer:true},{name:'gate',x:1380,y:535,size:105,collision:0,layer:true},{name:'gate',x:1154,y:752,size:87,collision:0,layer:true},{name:'tomb',x:825,y:402,size:100,collision:18,layer:true}];
+ for(let i=0;i<320;i++){
+  const x=54+random()*1392,y=65+random()*900;
+  if(Math.abs(y-535)<70||Math.abs(x-760)<64||[[115,540],[1380,535],[1072,362],[1154,752],[1382,848],[1200,590]].some(p=>Math.hypot(x-p[0],y-p[1])<65)||objects.some(p=>Math.hypot(x-p.x,y-p.y)<(p.size>100?74:45)))continue;
+  const edge=smooth(x/280); const grave=random()<.64*edge; const tree=!grave&&random()<.49;
+  const name=grave?'tomb':tree?(random()<.5?'fir':'beech'):random()<.62?'rocks':'ferns';
+  const size=grave?52+random()*34:tree?105+random()*70:name==='rocks'?36+random()*29:28+random()*14;
+  objects.push({name,x,y,size,collision:grave?12:tree?18:name==='rocks'?11:0,layer:name!=='ferns',flip:random()>.5});
  }
  return objects;
 }

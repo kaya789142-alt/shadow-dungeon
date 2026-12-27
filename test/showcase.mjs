@@ -35,12 +35,20 @@ try{
  await page.locator('.ranger-kit-portrait[data-set="1"]').waitFor({state:'visible'})
  await page.waitForFunction(()=>document.querySelector('.ranger-kit-portrait')?.naturalWidth>0)
  await shot('moonsteel')
+ await dialog.locator('[data-action="doll-slot:2"]').tap()
+ await dialog.getByRole('button',{name:'卸除',exact:true}).tap()
+ await dialog.locator('.ranger-reference').waitFor({state:'visible'})
+ assert.equal(await dialog.locator('.ranger-doll img').count(),1)
+ assert.equal(await dialog.locator('.ranger-wear-stack').count(),0)
+ await dialog.getByRole('button',{name:'換上月鋼巡弓'}).tap()
+ await dialog.locator('.ranger-kit-portrait[data-set="1"]').waitFor({state:'visible'})
  await page.keyboard.press('Escape')
  const game=page.locator('#game')
  const angles=[['d'],['d','s'],['s'],['a','s'],['a'],['a','w'],['w'],['d','w']]
  for(const [direction,keys] of angles.entries()){
   for(const k of keys)await page.keyboard.down(k)
   for(const frame of [direction*2,direction*2+1])await page.waitForFunction(i=>document.querySelector('#game').dataset.pose==='ranger-gait:'+i,frame)
+  assert.equal(await game.getAttribute('data-wear-layers'),'0')
   for(const k of keys)await page.keyboard.up(k)
  }
  await shot('trail')
@@ -64,7 +72,9 @@ try{
   }
   requestAnimationFrame(sample)
  }))
- assert.equal(await game.getAttribute('data-kit').then(value=>value?.split(',').includes('0')),true)
+ assert.equal(await game.getAttribute('data-kit'),'')
+ assert.equal(await game.getAttribute('data-wear-layers'),'0')
+ assert.ok((await read()).worn[0], 'Bow remains equipped in saved test character')
  await page.reload()
  const local=await page.evaluate(({sample,formal,archive})=>[sample,formal,archive].map(key=>JSON.parse(localStorage.getItem(key))),{sample,formal,archive})
  assert.equal(local[0].job,1)

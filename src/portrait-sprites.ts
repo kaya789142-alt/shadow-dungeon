@@ -1,4 +1,5 @@
 import {rangerBowMount} from './ranger-sockets'
+import {isIntegratedRangerFrame} from './ultra-visuals.js'
 import {rangerArt,rangerAtlases,rangerSets,rangerTexture,showcaseGearSlots} from './showcase'
 import { growthFrames, preloadRemaster, remasterAtlases, remasterGround, remasterProps } from './remaster-terrain'
 import { HeroMesh, meshPadding, rangerFrame } from './hero-mesh'
@@ -92,7 +93,9 @@ export class PortraitSprites {
  constructor(private scene:Phaser.Scene){this.mesh=new HeroMesh(scene)}
  equipment(worn:Record<number,Gear>,pose:HeroPose,direction:number,job:number){
   const body=this.images.get('hero')
-  if(!body||pose==='dead')return []
+  if(!body||pose==='dead'||isIntegratedRangerFrame(body.texture.key))return []
+  // Ranger atlases already contain clothing, boots, cloak and bow. Never attach
+  // inventory illustrations over a complete native frame; end() hides stale layers.
   const swinging=pose==='attack'||pose==='heavy'||pose==='combo'
   const motion=swinging?'strike':pose==='walk'||pose==='run'?'walk':'idle'
   const blend=swinging?swingMountProgress(pose,this.heroPoseAge):1
@@ -134,6 +137,7 @@ export class PortraitSprites {
   }
   return slots
  }
+ get visibleWearLayers(){let count=0;for(const [key,image] of this.images)if(typeof key==='string'&&key.startsWith('hero-wear-')&&image.visible)count++;return count}
  begin(){this.drawn.clear()}
  end(){for(const [key,image] of this.images)if(!this.drawn.has(key))image.setVisible(false)}
  reset(){for(const image of this.images.values())image.destroy();this.images.clear();this.poses.clear();this.mesh.reset()}

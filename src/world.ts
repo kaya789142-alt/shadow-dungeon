@@ -1085,6 +1085,8 @@ export class World extends Phaser.Scene {
   }})
   actors.sort((a,b)=>a.y-b.y).forEach(a=>a.render())
   this.portraits.end()
+  const layers=String(this.portraits.visibleWearLayers)
+  if(this.viewportNode.dataset.wearLayers!==layers)this.viewportNode.dataset.wearLayers=layers
   this.battleEffects.clear()
   this.bursts=this.bursts.filter(effect=>effect.end>this.clock)
   if(!hero.preferences.effects)return

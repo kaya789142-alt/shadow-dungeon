@@ -26,4 +26,7 @@
 #app .dialog:has(.ranger-kit-portrait) .doll{grid-template-columns:minmax(0,1fr) minmax(0,1.22fr) minmax(0,1fr);gap:7px}
 #app .dialog:has(.ranger-kit-portrait) .doll-slot{font-size:clamp(12px,1.3vw,15px)}
 #app .dialog:has(.ranger-doll){max-height:85%}
-#app .brand small::after{content:" · ULTRA 009";color:#edc48b}
+#app .brand small::after{content:" · ULTRA 010";color:#edc48b}
+
+#app .ranger-doll .ranger-wear-stack{display:none} /* Guard against a legacy layered portrait. */
+#app .ranger-reference-note{display:block;color:#c9b898;font-size:12px;line-height:1.4;margin-top:3px}

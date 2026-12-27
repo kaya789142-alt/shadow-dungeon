@@ -64,11 +64,15 @@ export function renderBattleLoot(scene, graphics, drops, hero, gearName, materia
     }
   }
 }
-// Complete original outfit portraits are used only when all six visible pieces agree.
-// Mixed or missing outfits deliberately use the existing live per-slot paper doll.
+// Native ranger frames contain all body parts and a bow, so inventory icons must not be layered over them.
+export function isIntegratedRangerFrame(texture) {
+ return texture==='ranger-gait'||texture==='ranger-actions'
+}
+// Use one complete original outfit illustration when six visible pieces agree.
+// Rings, necklaces and belts are shown in their slots, not pasted onto the illustration.
 export function rangerPortrait(worn) {
  const slots=[0,2,3,4,5,6]
- if (!slots.every(slot=>worn[slot]) || Object.keys(worn).some(key=>worn[key]&&!slots.includes(Number(key)))) return null
+ if (!slots.every(slot=>worn[slot]) || Boolean(worn[1])) return null
  const grade=worn[0].grade>=2?1:0
  return slots.every(slot=>(worn[slot].grade>=2?1:0)===grade)?grade:null
 }

@@ -520,10 +520,11 @@ function paperDoll(){
    <span>${name}${gear?.plus?' +'+gear.plus:''}</span></button>`
  }
  const gear=hero.worn[selectedSlot], job=jobs[hero.job], stats=attributes(hero), set=setBonus(hero.worn)
+ const rangerSet=hero.job===1?rangerPortrait(hero.worn):null
  const kitButtons=hero.job===1?`<div class="showcase-kits">${['林地皮甲','月鋼巡弓'].map((name,index)=>button('ranger-kit:'+index,'換上'+name,'quiet')).join('')}</div>`:''
  return kitButtons+`<div class="doll-stats">戰力指標 ${combatScore(stats)} · 物攻 ${Math.round(stats.attack)} · 魔攻 ${Math.round(stats.magic)} · 防禦 ${Math.round(stats.defense)}</div>
   <div class="doll"><div class="doll-slots">${[2,3,4,9,5].map(slotCard).join('')}</div>
-  <div class="doll-portrait"><div class="doll-figure ${hero.job===0?'sample-doll':hero.job===1?'ranger-doll':''}">${hero.job===1&&rangerPortrait(hero.worn)!==null?`<img class="ranger-kit-portrait" data-set="${rangerPortrait(hero.worn)}" src="${import.meta.env.BASE_URL}art-ultra/kit-${rangerPortrait(hero.worn)}.webp" alt="妖精完整套裝">`:`${hero.job===0?photographedDoll(hero.worn,true):''}<img src="${playerArt(hero.job)}" alt="">${hero.job===0?photographedDoll(hero.worn,false):equipmentLayers(hero.job,hero.worn)}`}</div><span>${escape(hero.name)} · ${job.name}</span></div>
+  <div class="doll-portrait"><div class="doll-figure ${hero.job===0?'sample-doll':hero.job===1?'ranger-doll':''}">${hero.job===1?(rangerSet!==null?`<img class="ranger-kit-portrait" data-set="${rangerSet}" src="${import.meta.env.BASE_URL}art-ultra/kit-${rangerSet}.webp" alt="妖精完整套裝示意">`:`<img class="ranger-kit-portrait ranger-reference" src="${import.meta.env.BASE_URL}art-ultra/kit-0.webp" alt="妖精基本外觀示意">`):`${hero.job===0?photographedDoll(hero.worn,true):''}<img src="${playerArt(hero.job)}" alt="">${hero.job===0?photographedDoll(hero.worn,false):equipmentLayers(hero.job,hero.worn)}`}</div><span>${escape(hero.name)} · ${job.name}${hero.job===1&&rangerSet===null?'<small class="ranger-reference-note">混搭裝備以欄位為準</small>':''}</span></div>
   <div class="doll-slots">${[0,1,6,7,8].map(slotCard).join('')}</div></div>`+
   (set.pieces>=3?group('套裝效果',empty(set.pieces+' 件 · 防禦 +'+set.defense+(set.damage?' · 物攻及魔攻 +'+set.damage:''))):'')+
   group('角色屬性',`<div class="doll-vitals"><span>生命 ${Math.ceil(hero.hp)} / ${Math.ceil(stats.hp)}</span><span>魔力 ${Math.ceil(hero.mp)} / ${Math.ceil(stats.mp)}</span>

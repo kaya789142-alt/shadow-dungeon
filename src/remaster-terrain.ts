@@ -94,10 +94,10 @@ export function paintRemasterGround(scene:Phaser.Scene,c:CanvasRenderingContext2
   c.drawImage(bridge,center-w/2,y-h*.54,w,h)
  }
  // An identical ambient base on both regions removes the rectangular lighting seam.
- c.fillStyle='rgba(9,18,25,.16)';c.fillRect(0,0,width,height)
+ c.fillStyle='rgba(9,18,25,.09)';c.fillRect(0,0,width,height)
  const lightX=zone===0?760:435, radius=zone===0?590:380
  const breakLight=c.createRadialGradient(lightX,480,25,lightX,480,radius)
- breakLight.addColorStop(0,'rgba(255,220,155,.12)');breakLight.addColorStop(1,'rgba(255,220,155,0)')
+ breakLight.addColorStop(0,'rgba(255,220,155,.19)');breakLight.addColorStop(1,'rgba(255,220,155,0)')
  c.fillStyle=breakLight;c.fillRect(0,0,width,height)
  c.restore()
 }
@@ -153,7 +153,7 @@ export function drawRemasteredLandscape(scene:Phaser.Scene,zone:number,random:()
   for(const [x,y,radius] of [[260,510,143],[529,553,132],[835,451,148],[1190,597,157],[1385,430,108]]){
    c.save();c.translate(x,y);c.scale(1,.48)
    const light=c.createRadialGradient(0,0,7,0,0,radius)
-   light.addColorStop(0,'#dbc68a3d');light.addColorStop(.48,'#b1a27524');light.addColorStop(1,'#c3b27a00')
+   light.addColorStop(0,'#f1d99c60');light.addColorStop(.48,'#c5ae7936');light.addColorStop(1,'#c3b27a00')
    c.fillStyle=light;c.fillRect(-radius,-radius,radius*2,radius*2)
    c.restore()
   }

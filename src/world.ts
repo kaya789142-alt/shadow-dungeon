@@ -1,5 +1,6 @@
 import {rangerBowMount,rangerRelease,rangerReleaseFrame} from './ranger-sockets'
-import {rangerSets,rangerAtlases,showcaseGearSlots} from './showcase'
+import {rangerSets,rangerAtlases,showcaseGearSlots,rangerTexture} from './showcase'
+import {preloadBattleArt,renderBattleLoot} from './ultra-visuals.js'
 import { paintSteelContact } from './remaster-combat'
 import { LandscapeLight } from './remaster-light'
 import { isRemastered, remasterAtlases, remasterGround, remasterProps, riverCrossing, riverEdge } from './remaster-terrain'
@@ -9,7 +10,7 @@ import { daylight, guardedDamage, trapState } from './epic'
 import Phaser from 'phaser'
 import { chest, drawWorld, entry, exit, HEIGHT, npcPoints, refuge, rng, secret, WIDTH } from './art'
 import type { Obstacle, Pose } from './art'
-import { allMonsters, elements, jobElements, jobs, morphs, pets, qualityColors, quests, relicForZone, rules, safeZone, vendors, zoneRoutes, zones } from './data'
+import { allMonsters, elements, jobElements, jobs, morphs, pets, qualityColors, gearName, materialNames, quests, relicForZone, rules, safeZone, vendors, zoneRoutes, zones } from './data'
 import type { Gear, Material } from './data'
 import { attributes, giveXp, makeGear, makeRelic, qualityRoll, record, rollover, spawn } from './model'
 import type { Hero } from './model'
@@ -102,7 +103,7 @@ export class World extends Phaser.Scene {
  private routeAt=-10
 
  constructor(hero:Hero,callbacks:WorldCallbacks){super('world');this.hero=hero;this.callbacks=callbacks}
- preload(){preloadPortraits(this)}
+ preload(){preloadPortraits(this);preloadBattleArt(this,import.meta.env.BASE_URL)}
  create(){
   const missing=missingPortraits(this)
   if(missing.length){
@@ -971,11 +972,7 @@ export class World extends Phaser.Scene {
    g.fillStyle(open?0x745644:0xbc824b).fillRect(chest.x-13,chest.y-13,26,10)
    g.fillStyle(0xe7b460).fillRect(chest.x-2,chest.y-11,4,5)
   }
-  for(const item of this.loot){
-   const c=item.gear?colorNumber(qualityColors[item.gear.grade]):0xf4bc72
-   if(item.gear&&item.gear.grade>=3)for(let i=5;i>=1;i--)g.fillStyle(c,.065).fillRect(item.x-i*3,item.y-86,i*6,87)
-   g.fillStyle(c,.34).fillEllipse(item.x,item.y,25,10);g.fillStyle(c).fillRect(item.x-3,item.y-5,7,5)
-  }
+  renderBattleLoot(this,g,this.loot,hero,gearName,materialNames,qualityColors,rangerTexture)
   for(const mob of this.mobs){
    if(!mob.tell)continue
    const t=mob.tell

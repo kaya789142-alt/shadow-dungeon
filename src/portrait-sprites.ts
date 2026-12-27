@@ -99,13 +99,14 @@ export class PortraitSprites {
   const resting=swinging?photographedKit(worn,'idle',direction):[]
   const angle=body.rotation, sine=Math.sin(angle),cosine=Math.cos(angle),mirror=body.flipX?-1:1
   const slots:number[]=[]
-  for(const part of photographedKit(worn,motion,direction)){
+  for(const raw of photographedKit(worn,motion,direction)){
+   const part=job===1&&raw.slot===6?{...raw,x:direction>=3&&direction<=5?.58:.42,y:.38,size:.55,rotate:direction>=3&&direction<=5?-3:3}:raw
    if(part.slot===0&&job!==0&&job!==1)continue // The bow, staff and class blades are painted into the class art.
    // Rear detail art retains its original coat. Small parts stay clear of the back silhouette.
    const rear=direction>=5
    if(rear&&[2,3,4,7,8,9].includes(part.slot))continue
    const ranged=job===1?rangerTexture(part.slot,part.gear.grade):undefined
-   const rest=resting.find(item=>item.slot===part.slot)??part
+   const rest=job===1&&part.slot===6?part:resting.find(item=>item.slot===part.slot)??part
    const mount=ranged&&part.slot===0?rangerBowMount(body.texture.key,Number(body.frame.name),direction):undefined
    const x=mount?.[0]??Phaser.Math.Linear(rest.x,part.x,blend)
    const shieldRaise=pose==='block'&&part.slot===1?Math.sin(Math.min(1,this.heroPoseAge/.29)*Math.PI)*.10:0

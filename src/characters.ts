@@ -1,4 +1,4 @@
-import { decodeSave, save, saveKey, storageNamespace } from './model.ts'
+import { decodeSave, save, serializeSave, saveKey, storageNamespace } from './model.ts'
 import type { Hero } from './model.ts'
 
 const prefix=storageNamespace+'.character.'
@@ -24,7 +24,7 @@ export function roster(current?:Hero){
 }
 export function activateCharacter(current:Hero|undefined,next:Hero){
  if(current&&current.characterId!==next.characterId){
-  localStorage.setItem(prefix+current.characterId,JSON.stringify(current))
+  localStorage.setItem(prefix+current.characterId,serializeSave(current))
  }
  // The active slot remains readable by legacy builds and existing export tools.
  save(next)

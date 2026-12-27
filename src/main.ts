@@ -1,8 +1,9 @@
+import {pruneGroundDrops} from './loot-lifetime.js'
 import {renderSkillTree,skillTraining} from './skill-tree.js'
 import { setBonus } from './epic'
 import Phaser from 'phaser'
 import '@fontsource-variable/noto-sans-tc'
-import { achievementTitles, attributes, createHero, decodeSave, expNeeded, gearPower, load, makeGear, makeRelic, materials, record, rollover, save, spawn, upgrade, upgradeInfo } from './model'
+import { achievementTitles, attributes, createHero, decodeSave, expNeeded, gearPower, load, makeGear, makeRelic, materials, record, rollover, save, serializeSave, spawn, upgrade, upgradeInfo } from './model'
 import { achievements, allMonsters, elements, gearName, jobs, materialNames, morphs, pets, quality, qualityColors, quests, relicForZone, rules, safeZone, slots, vendors, zoneRoutes, zones } from './data'
 import type { Gear, Material, Quest } from './data'
 import { entry, exit, HEIGHT, WIDTH } from './art'
@@ -239,7 +240,8 @@ function drawMap(){
 paintLog()
 setInterval(()=>{if(world.scene?.isActive())paint()},120)
 setInterval(()=>{if(titleState==='play'){rollover(hero);storeProgress()}},5000)
-addEventListener('pagehide',storeProgress)
+addEventListener('pagehide',()=>{pruneGroundDrops(hero.drops,Date.now(),true);storeProgress()})
+addEventListener('offline',()=>{pruneGroundDrops(hero.drops,Date.now(),true);storeProgress()})
 document.addEventListener('visibilitychange',()=>{if(document.hidden)storeProgress()})
 
 const button=(key:string,text:string,css='')=>`<button type="button" class="button ${css}" data-action="${key}">${text}</button>`
@@ -454,6 +456,7 @@ function renderBody(view=panel):string{
    <label class="toggle"><input id="shake" type="checkbox" ${hero.preferences.shake?'checked':''}> 啟用爆擊震動</label>
    ${[['damageText','傷害浮動文字'],['shadows','角色接地陰影'],['effects','戰鬥與環境特效']].map(([key,label])=>`<label class="toggle"><input type="checkbox" data-visual="${key}" ${hero.preferences[key as 'damageText'|'shadows'|'effects']?'checked':''}> ${label}</label>`).join('')}`)+group('音訊',`<label class="volume-row">主音量 <input id="master" type="range" min="0" max="1" step="0.05" value="${hero.preferences.master}"></label><label class="volume-row">背景音樂 <input id="music" type="range" min="0" max="1" step="0.05" value="${hero.music}"></label><label class="volume-row">遊戲音效 <input id="sfx" type="range" min="0" max="1" step="0.05" value="${hero.sfx}"></label><label class="volume-row">環境音量 <input id="ambience" type="range" min="0" max="1" step="0.05" value="${hero.preferences.ambience}"></label>`)+
    group('自動拾取',`<label class="toggle"><input id="pickup-enabled" type="checkbox" ${hero.pickup.enabled?'checked':''}> 自動拾取有效範圍內的金幣、裝備及道具（背包滿時保留地面）</label>
+   <p class="help-copy">怪物戰利品最多保留 10 分鐘；離線、關閉遊戲或返回首頁將清除未拾取物品。</p>
    <label class="volume-row">拾取距離 <select id="pickup-range">${[65,100,135,165,220,300].map(value=>`<option value="${value}" ${value===hero.pickup.range?'selected':''}>${value}</option>`).join('')}</select></label>
    <label class="volume-row">最低裝備品質 <select id="pickup-grade">${quality.map((label,i)=>`<option value="${i}" ${i===hero.pickup.minGrade?'selected':''}>${label}</option>`).join('')}</select></label>
    <div class="pickup-groups">${categories.map(key=>`<label class="toggle"><input type="checkbox" data-pickup-group="${key}" ${hero.pickup.groups.includes(key)?'checked':''}> ${categoryNames[key]}</label>`).join('')}</div>`)+group('本機存檔',`<div class="tabs">${button('save','儲存進度')}${button('export','匯出存檔')}${button('fullscreen','切換全螢幕')}${button('import','匯入存檔')}${button('home','返回首頁')}</div>`)+group('操作',help())+group('版本',row('暗影地下城 '+versionLabel,releaseDate+'（台灣） · '+release.id)+row('角色與場景資源','已載入 '+world.assetCount+' 張圖像 · Noto Sans TC'))
@@ -595,7 +598,7 @@ function perform(key:string,element:HTMLElement){
   return
  }
  if(type==='home'){
-  storeProgress();titleState='title';world.activePlay=false;world.blocked=false;panel='';renderPanel();return
+  pruneGroundDrops(hero.drops,Date.now(),true);storeProgress();titleState='title';world.activePlay=false;world.blocked=false;panel='';renderPanel();return
  }
  if(type==='roster'){titleState='roster';renderPanel();return}
  if(titleState==='roster'&&(type==='character-play'||type==='character-delete')){
@@ -838,7 +841,7 @@ function perform(key:string,element:HTMLElement){
   if(title)hero.title=hero.title===title.name?'':title.name
  }else if(type==='save'){storeProgress();message('遊戲進度已儲存','gold');return}
  else if(type==='export'){
-  const url=URL.createObjectURL(new Blob([JSON.stringify(hero,null,2)],{type:'application/json'}))
+  const url=URL.createObjectURL(new Blob([serializeSave(hero,true)],{type:'application/json'}))
   const link=document.createElement('a');link.href=url;link.download='shadow-dungeon-save.json';link.click()
   setTimeout(()=>URL.revokeObjectURL(url),1000);return
  }

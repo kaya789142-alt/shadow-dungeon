@@ -1,3 +1,4 @@
+import {markMonsterDrop,pruneGroundDrops} from './loot-lifetime.js'
 import {skillStats} from './skill-tree.js'
 import {rangerBowMount,rangerRelease,rangerReleaseFrame} from './ranger-sockets'
 import {rangerSets,rangerAtlases,showcaseGearSlots,rangerTexture} from './showcase'
@@ -566,7 +567,7 @@ export class World extends Phaser.Scene {
   const slot=Math.floor(Math.random()*9)
   const gear=def.zone>=9&&(def.boss||grade>=3)?makeRelic(slot,grade,def.level,hero.job,relicForZone(def.zone)):
    def.boss||Math.random()<rules.drop?makeGear(slot,grade,def.level,slot===0?hero.job:undefined):undefined
-  this.loot.push({x:mob.x,y:mob.y,gold:(11+def.level*4)*(def.boss?8:1),material,gear})
+  this.loot.push(markMonsterDrop({x:mob.x,y:mob.y,gold:(11+def.level*4)*(def.boss?8:1),material,gear}))
   if(gear&&grade>=3){sound('loot');this.callbacks.message('高品質裝備已掉落！','gold');this.burst(mob,colorNumber(qualityColors[grade]),91)}
   else sound('death')
   this.callbacks.refresh()
@@ -816,6 +817,7 @@ export class World extends Phaser.Scene {
     if(!this.dead)hero.hp=Math.min(stats.hp,hero.hp+(safeZone(hero.zone)?5:.25))
     hero.mp=Math.min(stats.mp,hero.mp+(safeZone(hero.zone)?4:.65))
     this.explore()
+    pruneGroundDrops(hero.drops)
     this.autoPickup()
    }
    if(this.target?.hp)this.lastCombat=this.clock
@@ -884,7 +886,7 @@ export class World extends Phaser.Scene {
  private resolveRift(){
   const zone=this.hero.zone
   this.hero.stats['riftDay'+zone]=1;record(this.hero,'rift')
-  this.loot.push({...riftPoint,gold:zone*93,material:'blink',gear:makeRelic(7,3,zones[zone][1],this.hero.job,relicForZone(zone))})
+  this.loot.push(markMonsterDrop({...riftPoint,gold:zone*93,material:'blink',gear:makeRelic(7,3,zones[zone][1],this.hero.job,relicForZone(zone))}))
   this.callbacks.message('裂隙已淨化，遺物落在祭壇附近','gold');this.burst(riftPoint,0xe9acf6,116);sound('loot')
  }
  get atmosphere(){return daylight(this.clock,this.hero.zone)}

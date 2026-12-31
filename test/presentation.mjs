@@ -89,7 +89,7 @@ try{
  await page.getByRole('heading',{name:'燼燈市集'}).waitFor({timeout:10000})
  await button(page,'關閉視窗').tap()
  await button(page,'開啟區域地圖').tap()
- await page.locator('[data-action="map-zone:1"]').tap()
+ await page.locator('.region-tabs [data-action="map-zone:1"]').tap()
  await page.locator('[data-action="travel-to:1"]').tap()
  await musicReady(page,'forest')
  await button(page,'設定').tap()

@@ -104,7 +104,7 @@ try{
  await page.evaluate(()=>window.initialPlayCanvas=document.querySelector('#game canvas'))
  const travel=async(zone)=>{
   await button('開啟區域地圖').click()
-  await page.locator('[data-action="map-zone:'+zone+'"]').click()
+  await page.locator('.region-tabs [data-action="map-zone:'+zone+'"]').click()
   await page.locator('[data-action="road-to:'+zone+'"]').click()
   await page.waitForFunction(([id,zone])=>JSON.parse(localStorage.getItem(id)).zone===zone,[key,zone],{timeout:30000})
  }

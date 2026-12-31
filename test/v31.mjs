@@ -49,6 +49,13 @@ try{
   await button(panel).tap()
   await page.locator('.dock-panel.open .panel-body').waitFor()
   free.push(await coverage())
+  if(panel==='技能'){
+   await button('放大技能樹').tap()
+   await page.locator('.skill-tree-expanded .st-branches').waitFor()
+   assert.ok(await coverage()<free[free.length-1],'expanded skill tree provides more space')
+   await button('恢復小型技能樹').tap()
+   assert.ok(await coverage()>=80,'compact skill tree preserves world view')
+  }
   await button('收合視窗').tap()
   assert.equal(await page.locator('.panel-body').count(),0)
   await button('展開視窗').tap()
@@ -97,6 +104,7 @@ try{
  await page.evaluate(()=>window.initialPlayCanvas=document.querySelector('#game canvas'))
  const travel=async(zone)=>{
   await button('開啟區域地圖').click()
+  await page.locator('[data-action="map-zone:'+zone+'"]').click()
   await page.locator('[data-action="road-to:'+zone+'"]').click()
   await page.waitForFunction(([id,zone])=>JSON.parse(localStorage.getItem(id)).zone===zone,[key,zone],{timeout:30000})
  }
@@ -108,3 +116,4 @@ try{
  console.log('燼燈村步行至灰港，再跨區進幽暗森林，持續使用原 Canvas')
  assert.deepEqual(errors,[])
 }finally{await browser.close()}
+

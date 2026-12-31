@@ -88,7 +88,8 @@ try{
  await button('拾取戰利品').tap()
  assert.equal((await read()).gold,start.gold+28)
  await button('設定').tap()
- await page.getByLabel('自動拾取有效範圍內的戰利品').uncheck()
+ await page.locator('#pickup-enabled').uncheck()
+ assert.equal((await read()).pickup.enabled,false)
  await button('關閉視窗').tap()
  await button('商店').tap()
  await button('出售分頁').tap()
@@ -109,3 +110,4 @@ try{
  assert.deepEqual(errors,[])
  console.log('自動拾取、滿包留地面、鎖定出售、手動拾取與防重複通過')
 }finally{await browser.close()}
+

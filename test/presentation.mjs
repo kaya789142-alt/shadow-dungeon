@@ -89,6 +89,7 @@ try{
  await page.getByRole('heading',{name:'燼燈市集'}).waitFor({timeout:10000})
  await button(page,'關閉視窗').tap()
  await button(page,'開啟區域地圖').tap()
+ await page.locator('[data-action="map-zone:1"]').tap()
  await page.locator('[data-action="travel-to:1"]').tap()
  await musicReady(page,'forest')
  await button(page,'設定').tap()
@@ -128,3 +129,4 @@ try{
 
  console.log('iPad 模擬：Retina、大字體、全螢幕、NPC 觸控、首頁／村莊／森林／墓園／地下城／戰鬥／魔王配樂')
 }finally{await browser.close()}
+

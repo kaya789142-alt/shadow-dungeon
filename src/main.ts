@@ -115,6 +115,7 @@ let toastTimer=0
 let mapKey=''
 let confirmRisk=false
 let mapSelection=-1
+let skillTreeExpanded=false
 let tradeColumn='sell'
 let titleState:'title'|'create'|'roster'|'play'='title'
 const logs:{text:string;style:string}[]=[{text:'歡迎來到燼燈村，冒險者。',style:'gold'},{text:'點擊地面探索，或使用方向鍵移動。',style:''}]
@@ -276,6 +277,7 @@ function openPanel(next:string){
  panel=next;panelMode='open';world.blocked=true;chosenGear='';compareGear='';confirmRisk=false
  saleDraft=undefined;itemSaleDraft=undefined;saleSelection.clear();shopTab='buy'
  if(next==='travel')mapSelection=hero.zone
+ if(next==='skill')skillTreeExpanded=false
  if(next==='trade')tradeColumn='sell'
  renderPanel()
 }
@@ -360,11 +362,12 @@ function renderPanel(){
   return
  }
  const controls=`<div class="panel-controls">
+  ${panel==='skill'&&panelMode==='open'?action('skill-tree-size',skillTreeExpanded?'恢復小型技能樹':'放大技能樹',icon(skillTreeExpanded?'minus':'expand',17),'small-icon skill-tree-size'):''}
   ${action(panelMode==='collapsed'?'panel-expand':'panel-collapse',panelMode==='collapsed'?'展開視窗':'收合視窗',icon(panelMode==='collapsed'?'expand':'chevron',17),'small-icon')}
   ${action(panelMode==='minimized'?'panel-expand':'panel-minimize',panelMode==='minimized'?'還原視窗':'縮小視窗',icon(panelMode==='minimized'?'expand':'minus',17),'small-icon')}
   ${action('close','關閉視窗',icon('close',17),'small-icon')}
  </div>`
- root.innerHTML=modal(`<div class="dialog-head"><h2>${sharedTitles[panel]}</h2>${controls}</div>${panelMode==='open'?'<div class="panel-body">'+renderBody()+'</div>':''}`,'dock-panel '+panelMode+(panel==='trade'?' trade-modal':panel==='travel'?' map-modal':panel==='skill'?' skill-tree-modal':''))
+ root.innerHTML=modal(`<div class="dialog-head"><h2>${sharedTitles[panel]}</h2>${controls}</div>${panelMode==='open'?'<div class="panel-body">'+renderBody()+'</div>':''}`,'dock-panel '+panelMode+(panel==='trade'?' trade-modal':panel==='travel'?' map-modal':panel==='skill'?' skill-tree-modal'+(skillTreeExpanded?' skill-tree-expanded':''):''))
  if(panel==='skill'){const body=root.querySelector('.panel-body');if(body)body.scrollTop=previousSkillScroll}
  if(panel==='trade')root.querySelectorAll('.trade-column').forEach((node,i)=>{node.scrollTop=scroll[i]??0})
 
@@ -592,6 +595,7 @@ function perform(key:string,element:HTMLElement){
   if(type==='fold-map')app.dataset.mapFolded=String(folded)
   return
  }
+ if(type==='skill-tree-size'&&panel==='skill'&&panelMode==='open'){skillTreeExpanded=!skillTreeExpanded;renderPanel();return}
  if(panel&&panel!=='death'&&['panel-expand','panel-minimize','panel-collapse'].includes(type)){
   panelMode=type==='panel-expand'?'open':type==='panel-minimize'?'minimized':'collapsed'
   world.blocked=panelMode==='open'
@@ -969,5 +973,6 @@ document.addEventListener('visibilitychange',()=>{
  if(document.hidden){stick=undefined;world.joystick={x:0,y:0};knob.style.transform=''}
 })
 trackRelease(storeProgress,()=>message('新版已就緒。請先匯出目前存檔，再重新載入。','warn'))
+
 
 

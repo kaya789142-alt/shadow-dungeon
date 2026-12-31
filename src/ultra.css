@@ -89,3 +89,17 @@
 
 #app .region-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:8px 0 12px}#app .region-tabs button{min-height:44px;border:1px solid #8a765266;background:#1f2420;color:#e2d8c6;border-radius:4px;font:inherit;font-size:13px;line-height:1.2;padding:5px 3px;white-space:normal}#app .region-tabs button small{display:block;color:#c5b38a;font-size:11px;margin-top:3px}#app .region-tabs button.selected{border-color:#dcb775;background:#493b27;color:#fff1cf}#app .map-modal .panel-body{overscroll-behavior:contain;overflow:auto;min-height:0} @media(max-width:680px){#app .region-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
+
+
+/* Keep the 80% landscape world-view target by default. The deliberate full
+ * mastery-tree design is still available through the explicit expand control. */
+@media (orientation:landscape){
+ #app .dock-panel.skill-tree-modal.open:not(.skill-tree-expanded){justify-content:flex-end;align-items:flex-start;padding:7px 8px}
+ #app .dock-panel.skill-tree-modal.open:not(.skill-tree-expanded) .dialog{width:min(470px,37vw);max-height:44%;padding:7px 8px}
+ #app .skill-tree-modal:not(.skill-tree-expanded) .st-branches{grid-template-columns:1fr}
+ #app .skill-tree-modal:not(.skill-tree-expanded) .st-overview{flex-wrap:wrap}
+}
+@media (orientation:landscape) and (max-height:550px){
+ #app .dock-panel.skill-tree-modal.open:not(.skill-tree-expanded) .dialog{width:min(440px,42vw);max-height:39%}
+}
+@media (orientation:portrait){#app .skill-tree-size{display:none}}

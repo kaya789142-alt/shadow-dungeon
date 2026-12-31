@@ -36,6 +36,7 @@ async function create(page,name,job){
 }
 async function forest(page){
  await button(page,'開啟區域地圖').click()
+ await page.locator('[data-action="map-zone:1"]').click()
  await page.locator('[data-action="travel-to:1"]').click()
  assert.equal(await page.locator('#map-name').textContent(),'幽暗森林')
 }
@@ -127,6 +128,7 @@ try{
  assert.equal(await map.locator('#map-name').textContent(),'灰港要塞')
  assert.equal((await read(map)).quests.harbor,1)
  await button(map,'開啟區域地圖').click()
+ await map.locator('[data-action="map-zone:9"]').click()
  await map.locator('[data-action="travel-to:9"]').click()
  assert.equal(await map.locator('#map-name').textContent(),'沉星遺跡')
  await button(map,'暗影地下城首頁').click()
@@ -170,3 +172,4 @@ try{
   console.log(label+'：觸控搖桿、快捷按鈕、傳送與戰鬥')
  }
 }finally{await browser.close()}
+

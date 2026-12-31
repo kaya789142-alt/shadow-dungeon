@@ -13,9 +13,12 @@ try{
   ...devices['iPad Pro 11 landscape'],
   ...(folder?{recordVideo:{dir:folder,size:{width:1194,height:834}}}:{})
  })
- await context.addInitScript(({formal,archive})=>{
+ await context.addInitScript(({formal,archive,sample})=>{
   for(const key of [formal,archive])if(!localStorage.getItem(key))localStorage.setItem(key,JSON.stringify({name:'正式版保留',gold:97486}))
- },{formal,archive})
+  // Restore only the QA sample, after pagehide has saved the previous run.
+  const next=sessionStorage.getItem('showcase-qa-next')
+  if(next){localStorage.setItem(sample,next);sessionStorage.removeItem('showcase-qa-next')}
+ },{formal,archive,sample})
  const page=await context.newPage()
  const failed=[]
  page.on('pageerror',error=>failed.push(error.message))
@@ -48,13 +51,43 @@ try{
  assert.equal((await read()).pickup.enabled,false)
  const game=page.locator('#game')
  const angles=[['d'],['d','s'],['s'],['a','s'],['a'],['a','w'],['w'],['d','w']]
- for(const [direction,keys] of angles.entries()){
-  for(const k of keys)await page.keyboard.down(k)
-  for(const frame of [direction*2,direction*2+1])await page.waitForFunction(i=>document.querySelector('#game').dataset.pose==='ranger-gait:'+i,frame)
-  assert.equal(await game.getAttribute('data-wear-layers'),'0')
-  for(const k of keys)await page.keyboard.up(k)
+ // Each direction starts from the same reserved clearing. Do not let earlier
+ // directions move the next test into a tree; never bypass production collision.
+ const checkpoint=await read()
+ assert.equal(checkpoint.zone,1)
+ assert.equal(checkpoint.pickup.enabled,false)
+ const reset=async(x,y)=>{
+  await page.evaluate(({checkpoint,x,y})=>{
+   sessionStorage.setItem('showcase-qa-next',JSON.stringify({...checkpoint,x,y}))
+  },{checkpoint,x,y})
+  await page.reload()
+  await button('繼續冒險').tap()
+  await game.waitFor({state:'visible'})
+  assert.equal((await read()).pickup.enabled,false)
  }
- await shot('trail')
+ for(const [direction,keys] of angles.entries()){
+  await reset(280,543)
+  try{
+   for(const k of keys)await page.keyboard.down(k)
+   for(const frame of [direction*2,direction*2+1]){
+    await page.waitForFunction(({direction,frame})=>{
+     const d=document.querySelector('#game').dataset
+     return d.pose==='ranger-gait:'+frame&&d.facing===String(direction)&&['walk','run'].includes(d.motion)
+    },{direction,frame})
+    console.log('QA gait direction='+direction+' frame='+frame)
+   }
+   assert.equal(await game.getAttribute('data-wear-layers'),'0')
+   if(direction===7)await shot('trail')
+  }catch(error){
+   console.error('gait failure',direction,await page.evaluate(key=>({dataset:{...document.querySelector('#game').dataset},focus:document.activeElement?.tagName,saved:((h)=>({x:h?.x,y:h?.y,hp:h?.hp}))(JSON.parse(localStorage.getItem(key)))}),sample))
+   await shot('gait-fail-'+direction)
+   throw error
+  }finally{
+   for(const k of keys)await page.keyboard.up(k)
+  }
+ }
+ // Keep the combat/loot test independent of movement, with the original sample.
+ await reset(checkpoint.x,checkpoint.y)
  await page.keyboard.press('4')
  await page.waitForFunction(()=>/^ranger-actions:[567]$/.test(document.querySelector('#game').dataset.pose))
  await page.waitForFunction(()=>document.querySelector('#game').dataset.motion==='idle')
